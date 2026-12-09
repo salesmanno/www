@@ -168,6 +168,11 @@ if (!$company) {
                 </a>
             </li>
             <li class="nav-item">
+                <a class="nav-link" id="data-cleanup-tab" data-bs-toggle="tab" href="#data-cleanup">
+                    <i class="bi bi-trash3"></i> Datarydding
+                </a>
+            </li>
+            <li class="nav-item">
                 <a class="nav-link" id="dns-tab" data-bs-toggle="tab" href="#dns">
                     <i class="bi bi-globe"></i> DNS
                 </a>
@@ -571,7 +576,71 @@ if (!$company) {
                     <div id="paymentConfigStatus" class="mt-3"></div>
                 </div>
             </div>
-            
+
+            <div class="tab-pane fade" id="data-cleanup">
+                <div class="content-section">
+                    <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+                        <div>
+                            <h3 class="section-title mb-1">
+                                <i class="bi bi-trash3"></i> Datarydding for <?= htmlspecialchars($company['name']) ?>
+                            </h3>
+                            <p class="text-muted mb-0">Slett spesifikke eller alle tjenester, produkter, medlemskap, utleieobjekter, ordrer og kontanttransaksjoner i unified_ledger for denne bedriften.</p>
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-outline-secondary btn-sm" id="cleanupRefreshBtn">
+                                <i class="bi bi-arrow-clockwise"></i> Oppdater
+                            </button>
+                            <button type="button" class="btn btn-outline-danger btn-sm" id="cleanupDeleteAllCatalogBtn" disabled>
+                                <i class="bi bi-trash3"></i> Slett alle tjenester, produkter, medlemskap og utleie
+                            </button>
+                        </div>
+                    </div>
+
+                    <div class="alert alert-warning py-2 small mb-3" role="note">
+                        <i class="bi bi-exclamation-triangle me-1"></i>
+                        Sletting er permanent og gjelder bare denne bedriften. For <strong>unified_ledger</strong> vises og slettes utelukkende transaksjoner med betalingsmåte kontant (<code>cash</code> / <code>kontant</code>). For ordrer kan både utkast, sendte og fullførte ordrer slettes.
+                    </div>
+
+                    <div id="cleanupStatus" role="status" aria-live="polite"></div>
+
+                    <div class="d-flex flex-wrap gap-2 mb-3" id="cleanupCategoryPills" role="tablist" aria-label="Datakategorier"></div>
+
+                    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+                        <div class="flex-grow-1" style="max-width: 340px;">
+                            <input type="search" class="form-control form-control-sm" id="cleanupSearchInput" placeholder="Filtrer i valgt kategori…">
+                        </div>
+                        <div class="d-flex flex-wrap gap-2">
+                            <button type="button" class="btn btn-danger btn-sm" id="cleanupDeleteSelectedBtn" disabled>
+                                <i class="bi bi-trash"></i> Slett valgte (0)
+                            </button>
+                            <button type="button" class="btn btn-outline-danger btn-sm" id="cleanupDeleteCategoryAllBtn" disabled>
+                                <i class="bi bi-trash3"></i> Slett alle i kategorien (0)
+                            </button>
+                        </div>
+                    </div>
+
+                    <div id="cleanupTruncatedNotice" class="alert alert-info py-2 small" hidden></div>
+
+                    <div class="table-responsive">
+                        <table class="table table-sm table-hover align-middle data-table mb-0" id="cleanupTable">
+                            <thead>
+                                <tr>
+                                    <th style="width: 38px;"><input type="checkbox" class="form-check-input" id="cleanupSelectAll" aria-label="Velg alle synlige"></th>
+                                    <th>Navn / referanse</th>
+                                    <th>Status</th>
+                                    <th class="text-end">Beløp</th>
+                                    <th>Dato</th>
+                                    <th class="text-end" style="width: 90px;">Handling</th>
+                                </tr>
+                            </thead>
+                            <tbody id="cleanupTableBody">
+                                <tr><td colspan="6" class="text-muted text-center py-4">Åpne fanen for å laste bedriftens data…</td></tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+
             <div class="tab-pane fade" id="dns">
                 <div class="content-section">
                     <h3 class="section-title">
@@ -1002,7 +1071,27 @@ if (!$company) {
             </div>
         </div>
     </div>
-    
+
+    <!-- Data Cleanup Confirmation Modal -->
+    <div class="modal fade" id="cleanupConfirmModal" tabindex="-1" aria-labelledby="cleanupConfirmTitle" aria-hidden="true">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title" id="cleanupConfirmTitle"><i class="bi bi-exclamation-triangle me-2"></i>Bekreft permanent sletting</h5>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Lukk"></button>
+                </div>
+                <div class="modal-body">
+                    <p id="cleanupConfirmSummary" class="mb-2 fw-semibold"></p>
+                    <p id="cleanupConfirmDetails" class="small text-muted mb-0"></p>
+                </div>
+                <div class="modal-footer">
+                    <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Avbryt</button>
+                    <button type="button" class="btn btn-danger" id="cleanupConfirmSubmitBtn">Bekreft sletting</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
     <script src="/saas_portal/assets/portal-workspace.js"></script>
     <script src="/saas_portal/assets/company-workspace.js"></script>
@@ -1509,6 +1598,7 @@ if (!$company) {
     <script src="/saas_portal/assets/company-email.js"></script>
     <script src="/saas_portal/assets/subscription-catalog.js"></script>
     <script src="/saas_portal/assets/company-billing.js"></script>
+    <script src="/saas_portal/assets/company-data-cleanup.js"></script>
     <script src="/saas_portal/assets/brreg-staff-import.js"></script>
 </body>
 </html>
