@@ -12,6 +12,10 @@ if (empty($_SESSION['website_settings_csrf'])) {
     $_SESSION['website_settings_csrf'] = bin2hex(random_bytes(32));
 }
 $websiteSettingsCsrf = $_SESSION['website_settings_csrf'];
+if (empty($_SESSION['account_password_csrf'])) {
+    $_SESSION['account_password_csrf'] = bin2hex(random_bytes(32));
+}
+$accountPasswordCsrf = $_SESSION['account_password_csrf'];
 
 require_once __DIR__ . '/../config/database.php';
 require_once __DIR__ . '/../includes/functions.php';
@@ -327,6 +331,10 @@ try {
                     <i class="bi bi-person-circle me-1"></i>
                     <span class="d-none d-sm-inline"><?= htmlspecialchars($adminName) ?></span>
                 </span>
+                <button class="btn btn-nav btn-sm" data-bs-toggle="modal" data-bs-target="#changePasswordModal" type="button">
+                    <i class="bi bi-key me-1"></i>
+                    <span class="d-none d-sm-inline">Bytt passord</span>
+                </button>
                 <button class="btn btn-nav btn-sm" data-bs-toggle="modal" data-bs-target="#permissionsModal">
                     <i class="bi bi-shield-check me-1"></i>
                     <span class="d-none d-sm-inline">Permissions</span>
@@ -789,6 +797,40 @@ try {
     </div>
 
     <!-- Permissions Modal -->
+    <div class="modal fade" id="changePasswordModal" tabindex="-1" aria-labelledby="changePasswordTitle" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+                <form id="changePasswordForm" novalidate>
+                    <div class="modal-header">
+                        <h5 class="modal-title" id="changePasswordTitle"><i class="bi bi-key me-2"></i>Bytt passord</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Lukk"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="text-muted">Endre passordet for SuperUser-kontoen din. Andre aktive innlogginger blir logget ut.</p>
+                        <div class="mb-3">
+                            <label for="currentAccountPassword" class="form-label">Nåværende passord</label>
+                            <input type="password" class="form-control" id="currentAccountPassword" autocomplete="current-password" required>
+                        </div>
+                        <div class="mb-3">
+                            <label for="newAccountPassword" class="form-label">Nytt passord</label>
+                            <input type="password" class="form-control" id="newAccountPassword" autocomplete="new-password" minlength="12" maxlength="72" required>
+                            <div class="form-text">Minst 12 tegn.</div>
+                        </div>
+                        <div class="mb-3">
+                            <label for="confirmAccountPassword" class="form-label">Gjenta nytt passord</label>
+                            <input type="password" class="form-control" id="confirmAccountPassword" autocomplete="new-password" minlength="12" maxlength="72" required>
+                        </div>
+                        <div id="changePasswordMessage" class="alert d-none mb-0" role="status" aria-live="polite"></div>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Avbryt</button>
+                        <button type="submit" class="btn btn-primary" id="changePasswordSubmit">Lagre nytt passord</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    </div>
+
     <div class="modal fade" id="permissionsModal" tabindex="-1">
         <div class="modal-dialog modal-lg">
             <div class="modal-content">
@@ -932,6 +974,61 @@ try {
     </div>
 
     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+    <script>
+        (() => {
+            const form = document.getElementById('changePasswordForm');
+            const message = document.getElementById('changePasswordMessage');
+            const submit = document.getElementById('changePasswordSubmit');
+            const csrfToken = <?= json_encode($accountPasswordCsrf, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_AMP | JSON_HEX_QUOT) ?>;
+
+            form.addEventListener('submit', async (event) => {
+                event.preventDefault();
+                if (!form.reportValidity()) return;
+                message.classList.add('d-none');
+
+                const currentPassword = document.getElementById('currentAccountPassword').value;
+                const newPassword = document.getElementById('newAccountPassword').value;
+                const confirmPassword = document.getElementById('confirmAccountPassword').value;
+                if (newPassword !== confirmPassword) {
+                    message.className = 'alert alert-danger mb-0';
+                    message.textContent = 'De nye passordene er ikke like.';
+                    return;
+                }
+
+                submit.disabled = true;
+                try {
+                    const response = await fetch('/api/change_own_password.php', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        credentials: 'same-origin',
+                        body: JSON.stringify({
+                            current_password: currentPassword,
+                            new_password: newPassword,
+                            csrf_token: csrfToken
+                        })
+                    });
+                    const result = await response.json();
+                    message.className = `alert ${result.success ? 'alert-success' : 'alert-danger'} mb-0`;
+                    message.textContent = result.message || (result.success ? 'Passordet er endret.' : 'Passordet kunne ikke endres.');
+                    if (result.success) {
+                        document.getElementById('currentAccountPassword').value = '';
+                        document.getElementById('newAccountPassword').value = '';
+                        document.getElementById('confirmAccountPassword').value = '';
+                    }
+                } catch (error) {
+                    message.className = 'alert alert-danger mb-0';
+                    message.textContent = 'Kunne ikke kontakte serveren. Prøv igjen.';
+                } finally {
+                    submit.disabled = false;
+                }
+            });
+
+            document.getElementById('changePasswordModal').addEventListener('hidden.bs.modal', () => {
+                form.reset();
+                message.classList.add('d-none');
+            });
+        })();
+    </script>
     <script>
         // Global functions for firmadata in modal
         async function handleSaveCompanyData(event) {
