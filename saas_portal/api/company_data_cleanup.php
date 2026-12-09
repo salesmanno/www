@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/portal_request.php';
 require_once __DIR__ . '/../services/PortalDatabase.php';
-require_once __DIR__ . '/../services/PortalBillingAccess.php';
+require_once __DIR__ . '/../services/PortalSaasIdentity.php';
 require_once __DIR__ . '/../services/PortalCompanyDataCleanup.php';
 
 $method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
@@ -22,7 +22,10 @@ try {
 
     $db = PortalDatabase::connect();
     $actor = (string)$_SESSION['saas_admin_id'];
-    PortalBillingAccess::requireAdmin($db, $actor);
+    $identity = PortalSaasIdentity::active($db, $actor);
+    if (!empty($identity['view_only'])) {
+        throw new PortalSaasAuthorizationException('Denne kontoen har bare tilgang til interessenter, notater og interesse.');
+    }
 
     $service = new PortalCompanyDataCleanup($db);
 
