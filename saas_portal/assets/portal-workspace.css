@@ -125,6 +125,46 @@ h2, h3, h5, .section-title { color: var(--portal-ink); letter-spacing: -.025em; 
 .global-user-confirmation { display: flex; flex-wrap: wrap; gap: .5rem; margin-top: .8rem; }
 
 /* Website tab editor */
+.ws-subnav {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+    padding-bottom: .65rem;
+    border-bottom: 1px solid var(--portal-line);
+}
+.ws-subnav-btn {
+    border: 1px solid var(--portal-line);
+    background: #f5f8f3;
+    color: #4f6a60;
+    border-radius: 999px;
+    padding: .32rem .75rem;
+    font-size: .8rem;
+    font-weight: 600;
+    transition: background-color .12s ease, border-color .12s ease, color .12s ease;
+}
+.ws-subnav-btn:hover {
+    border-color: #93b3a7;
+    color: var(--portal-ink);
+}
+.ws-subnav-btn.is-active {
+    background: var(--portal-accent);
+    border-color: var(--portal-accent);
+    color: #f8fcf5;
+}
+.ws-color-input {
+    display: flex;
+    align-items: center;
+    gap: .4rem;
+}
+.ws-color-input input[type="color"] {
+    width: 38px;
+    min-width: 38px;
+    height: 31px;
+    padding: 2px;
+}
+.ws-color-input input[type="text"] {
+    font-family: ui-monospace, 'Cascadia Code', monospace;
+}
 .ws-preview-canvas {
     position: relative;
     border-radius: 10px;

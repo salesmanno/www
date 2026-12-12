@@ -17,29 +17,34 @@
         { key: 'frosted_gallery', label: 'Frostet galleri', desc: 'Glassaktig flate; blur følger alpha' }
     ];
 
+    const CORE_FIELDS = ['navigation_style', 'header_bg_alpha', 'nav_bg_alpha', 'nav_style'];
+
     const state = {
         loaded: false,
         loading: false,
         saving: false,
-        saved: null,
+        activeSection: 'header',
+        saved: {},
         draft: {
             navigation_style: 'top',
             header_bg_alpha: 1,
             nav_bg_alpha: 1,
             nav_style: 'line'
         },
+        savedExtra: {},
+        draftExtra: {},
+        extraMeta: [],
+        availableFields: new Set(CORE_FIELDS),
+        missingCoreFields: [],
         preview: {
             company_name: '',
             site_title: '',
-            logo_url: '',
             primary_color: '#28635c',
-            secondary_color: '#4a7c73',
             header_bg_color: '#ffffff',
             nav_bg_color: '#f8faf8',
             header_bg_image: '',
             has_header_bg_image: false
-        },
-        missingFields: []
+        }
     };
 
     const el = {
@@ -48,8 +53,11 @@
         form: document.getElementById('companyWebsiteForm'),
         status: document.getElementById('websiteEditorStatus'),
         schemaWarning: document.getElementById('websiteSchemaWarning'),
+        dirtyCount: document.getElementById('websiteDirtyCount'),
         saveBtn: document.getElementById('websiteSaveBtn'),
         resetBtn: document.getElementById('websiteResetBtn'),
+        subnavBtns: document.querySelectorAll('[data-ws-section]'),
+        panels: document.querySelectorAll('[data-ws-panel]'),
         placementInputs: document.querySelectorAll('input[name="website_navigation_style"]'),
         placementNote: document.getElementById('websitePlacementNote'),
         headerSlider: document.getElementById('websiteHeaderAlphaSlider'),
@@ -60,13 +68,17 @@
         navPct: document.getElementById('websiteNavAlphaPct'),
         effectiveBadge: document.getElementById('websiteEffectiveAlphaBadge'),
         navStyleGrid: document.getElementById('websiteNavStyleGrid'),
-        previewCanvas: document.getElementById('websitePreviewCanvas'),
         previewShell: document.getElementById('websitePreviewShell'),
         previewHeader: document.getElementById('websitePreviewHeader'),
         previewNav: document.getElementById('websitePreviewNav'),
         previewBrand: document.getElementById('websitePreviewBrand'),
         previewImageNote: document.getElementById('websitePreviewImageNote'),
-        presetBtns: document.querySelectorAll('[data-alpha-preset]')
+        presetBtns: document.querySelectorAll('[data-alpha-preset]'),
+        fieldWraps: document.querySelectorAll('[data-ws-field-wrap]'),
+        fieldInputs: document.querySelectorAll('[data-ws-field]'),
+        colorPickers: document.querySelectorAll('[data-ws-color-picker]'),
+        extraWrap: document.getElementById('websiteExtraFieldsWrap'),
+        extraGrid: document.getElementById('websiteExtraFieldsGrid')
     };
 
     if (!el.tab || !el.form) return;
@@ -98,21 +110,38 @@
     }
 
     function effectiveAlphas(d) {
+        const h = clampAlpha(d.header_bg_alpha);
+        const n = clampAlpha(d.nav_bg_alpha);
         if (d.navigation_style === 'header') {
-            const m = Math.min(d.header_bg_alpha, d.nav_bg_alpha);
+            const m = Math.min(h, n);
             return { header: m, nav: m };
         }
-        return { header: d.header_bg_alpha, nav: d.nav_bg_alpha };
+        return { header: h, nav: n };
     }
 
-    function isDirty() {
-        if (!state.saved) return false;
-        return (
-            state.draft.navigation_style !== state.saved.navigation_style ||
-            state.draft.header_bg_alpha !== state.saved.header_bg_alpha ||
-            state.draft.nav_bg_alpha !== state.saved.nav_bg_alpha ||
-            state.draft.nav_style !== state.saved.nav_style
-        );
+    function getChangedSettings() {
+        const changed = {};
+        Object.keys(state.draft).forEach((key) => {
+            if (!state.availableFields.has(key)) return;
+            if (String(state.draft[key] ?? '') !== String(state.saved[key] ?? '')) {
+                changed[key] = state.draft[key];
+            }
+        });
+        return changed;
+    }
+
+    function getChangedExtra() {
+        const changed = {};
+        Object.keys(state.draftExtra).forEach((key) => {
+            if (String(state.draftExtra[key] ?? '') !== String(state.savedExtra[key] ?? '')) {
+                changed[key] = state.draftExtra[key];
+            }
+        });
+        return changed;
+    }
+
+    function dirtyCount() {
+        return Object.keys(getChangedSettings()).length + Object.keys(getChangedExtra()).length;
     }
 
     function setStatus(message, type) {
@@ -123,6 +152,18 @@
         box.setAttribute('role', type === 'danger' ? 'alert' : 'status');
         box.textContent = message;
         el.status.appendChild(box);
+    }
+
+    function switchSection(sectionKey) {
+        state.activeSection = sectionKey;
+        el.subnavBtns.forEach((btn) => {
+            const active = btn.dataset.wsSection === sectionKey;
+            btn.classList.toggle('is-active', active);
+            btn.setAttribute('aria-selected', String(active));
+        });
+        el.panels.forEach((panel) => {
+            panel.hidden = panel.dataset.wsPanel !== sectionKey;
+        });
     }
 
     function buildNavStyleCards() {
@@ -162,7 +203,7 @@
 
             btn.append(swatch, copy);
             btn.addEventListener('click', () => {
-                if (state.saving || state.missingFields.includes('nav_style')) return;
+                if (state.saving || !state.availableFields.has('nav_style')) return;
                 state.draft.nav_style = style.key;
                 render();
             });
@@ -170,22 +211,85 @@
         });
     }
 
+    function buildExtraFields() {
+        el.extraGrid.replaceChildren();
+        if (!state.extraMeta.length) {
+            el.extraWrap.hidden = true;
+            return;
+        }
+        el.extraWrap.hidden = false;
+        state.extraMeta.forEach((field) => {
+            const col = document.createElement('div');
+            col.className = field.kind === 'textarea' ? 'col-12' : 'col-md-6';
+
+            const label = document.createElement('label');
+            label.className = 'form-label small fw-semibold mb-1';
+            label.htmlFor = 'ws_extra_' + field.name;
+            label.textContent = field.name;
+
+            if (field.kind === 'bool') {
+                const wrap = document.createElement('div');
+                wrap.className = 'form-check form-switch mt-1';
+                const input = document.createElement('input');
+                input.type = 'checkbox';
+                input.className = 'form-check-input';
+                input.id = 'ws_extra_' + field.name;
+                input.checked = state.draftExtra[field.name] === '1' || state.draftExtra[field.name] === 1;
+                input.disabled = state.saving;
+                input.addEventListener('change', () => {
+                    state.draftExtra[field.name] = input.checked ? '1' : '0';
+                    renderDirtyState();
+                });
+                label.className = 'form-check-label small';
+                wrap.append(input, label);
+                col.appendChild(wrap);
+            } else if (field.kind === 'textarea') {
+                const input = document.createElement('textarea');
+                input.className = 'form-control form-control-sm font-monospace';
+                input.rows = 2;
+                input.id = 'ws_extra_' + field.name;
+                input.value = state.draftExtra[field.name] ?? '';
+                input.disabled = state.saving;
+                input.addEventListener('input', () => {
+                    state.draftExtra[field.name] = input.value;
+                    renderDirtyState();
+                });
+                col.append(label, input);
+            } else {
+                const input = document.createElement('input');
+                input.type = field.kind === 'number' ? 'number' : 'text';
+                if (field.kind === 'number') input.step = 'any';
+                input.className = 'form-control form-control-sm';
+                input.id = 'ws_extra_' + field.name;
+                input.value = state.draftExtra[field.name] ?? '';
+                input.disabled = state.saving;
+                input.addEventListener('input', () => {
+                    state.draftExtra[field.name] = input.value;
+                    renderDirtyState();
+                });
+                col.append(label, input);
+            }
+            el.extraGrid.appendChild(col);
+        });
+    }
+
     function renderPreview() {
         const d = state.draft;
-        const p = state.preview;
         const eff = effectiveAlphas(d);
+        const primaryColor = d.primary_color || state.preview.primary_color || '#28635c';
+        const headerBgColor = d.header_bg_color || state.preview.header_bg_color || '#ffffff';
+        const navBgColor = d.nav_bg_color || state.preview.nav_bg_color || headerBgColor;
+        const headerBgImage = (d.header_bg_image || d.header_background_image || state.preview.header_bg_image || '').trim();
 
-        el.previewShell.dataset.placement = d.navigation_style;
-        el.previewShell.dataset.navStyle = d.nav_style;
-        el.previewShell.style.setProperty('--ws-primary', p.primary_color || '#28635c');
+        el.previewShell.dataset.placement = d.navigation_style || 'top';
+        el.previewShell.dataset.navStyle = d.nav_style || 'line';
+        el.previewShell.style.setProperty('--ws-primary', primaryColor);
         el.previewShell.style.setProperty('--ws-header-alpha', String(eff.header));
         el.previewShell.style.setProperty('--ws-nav-alpha', String(eff.nav));
 
-        // Header background respects effective alpha; logo/title/icons remain opacity: 1
-        el.previewHeader.style.backgroundColor = rgba(p.header_bg_color, eff.header, [255, 255, 255]);
+        el.previewHeader.style.backgroundColor = rgba(headerBgColor, eff.header, [255, 255, 255]);
         el.previewHeader.style.borderBottomColor = `rgba(41, 60, 64, ${(eff.header * 0.14).toFixed(2)})`;
 
-        // Navigation background follows effective nav alpha across all 13 styles (including stepped_arch, split_brutalist, frosted_gallery)
         if (d.navigation_style === 'header') {
             el.previewNav.style.backgroundColor = 'transparent';
             el.previewNav.style.backdropFilter = 'none';
@@ -195,12 +299,12 @@
             el.previewNav.style.backdropFilter = 'none';
             el.previewNav.style.webkitBackdropFilter = 'none';
         } else if (d.nav_style === 'frosted_gallery') {
-            el.previewNav.style.backgroundColor = rgba(p.nav_bg_color, eff.nav, [255, 255, 255]);
+            el.previewNav.style.backgroundColor = rgba(navBgColor, eff.nav, [255, 255, 255]);
             const blurPx = eff.nav > 0 ? (eff.nav * 10).toFixed(1) : '0';
             el.previewNav.style.backdropFilter = blurPx === '0' ? 'none' : `blur(${blurPx}px)`;
             el.previewNav.style.webkitBackdropFilter = blurPx === '0' ? 'none' : `blur(${blurPx}px)`;
         } else {
-            el.previewNav.style.backgroundColor = rgba(p.nav_bg_color, eff.nav, [248, 250, 248]);
+            el.previewNav.style.backgroundColor = rgba(navBgColor, eff.nav, [248, 250, 248]);
             el.previewNav.style.backdropFilter = 'none';
             el.previewNav.style.webkitBackdropFilter = 'none';
         }
@@ -214,12 +318,21 @@
             el.previewHeader.style.webkitBackdropFilter = 'none';
         }
 
-        el.previewBrand.textContent = p.site_title || p.company_name || 'Bedriftsnavn';
+        const brandName = (d.site_title && String(d.site_title).trim()) || state.preview.site_title || state.preview.company_name || 'Bedriftsnavn';
+        el.previewBrand.textContent = brandName;
+        el.previewImageNote.hidden = headerBgImage === '';
+    }
 
-        if (p.has_header_bg_image) {
-            el.previewImageNote.hidden = false;
+    function renderDirtyState() {
+        const count = dirtyCount();
+        el.saveBtn.disabled = state.saving || !state.loaded || count === 0;
+        el.resetBtn.disabled = state.saving || !state.loaded || count === 0;
+        if (count > 0) {
+            el.dirtyCount.hidden = false;
+            el.dirtyCount.textContent = count === 1 ? '1 endring' : `${count} endringer`;
         } else {
-            el.previewImageNote.hidden = true;
+            el.dirtyCount.hidden = true;
+            el.dirtyCount.textContent = '';
         }
     }
 
@@ -229,20 +342,22 @@
 
         el.placementInputs.forEach((input) => {
             input.checked = input.value === d.navigation_style;
-            input.disabled = state.saving || state.missingFields.includes('navigation_style');
+            input.disabled = state.saving || !state.availableFields.has('navigation_style');
         });
 
-        el.headerSlider.value = String(d.header_bg_alpha);
-        el.headerNumber.value = d.header_bg_alpha.toFixed(2);
-        el.headerPct.textContent = Math.round(d.header_bg_alpha * 100) + '%';
-        const headerDisabled = state.saving || state.missingFields.includes('header_bg_alpha');
+        const hAlpha = clampAlpha(d.header_bg_alpha);
+        el.headerSlider.value = String(hAlpha);
+        el.headerNumber.value = hAlpha.toFixed(2);
+        el.headerPct.textContent = Math.round(hAlpha * 100) + '%';
+        const headerDisabled = state.saving || !state.availableFields.has('header_bg_alpha');
         el.headerSlider.disabled = headerDisabled;
         el.headerNumber.disabled = headerDisabled;
 
-        el.navSlider.value = String(d.nav_bg_alpha);
-        el.navNumber.value = d.nav_bg_alpha.toFixed(2);
-        el.navPct.textContent = Math.round(d.nav_bg_alpha * 100) + '%';
-        const navDisabled = state.saving || state.missingFields.includes('nav_bg_alpha');
+        const nAlpha = clampAlpha(d.nav_bg_alpha);
+        el.navSlider.value = String(nAlpha);
+        el.navNumber.value = nAlpha.toFixed(2);
+        el.navPct.textContent = Math.round(nAlpha * 100) + '%';
+        const navDisabled = state.saving || !state.availableFields.has('nav_bg_alpha');
         el.navSlider.disabled = navDisabled;
         el.navNumber.disabled = navDisabled;
 
@@ -251,8 +366,8 @@
             el.effectiveBadge.hidden = false;
             el.effectiveBadge.textContent =
                 'Effektiv header-bakgrunn: min(' +
-                d.header_bg_alpha.toFixed(2) + ', ' +
-                d.nav_bg_alpha.toFixed(2) + ') = ' +
+                hAlpha.toFixed(2) + ', ' +
+                nAlpha.toFixed(2) + ') = ' +
                 Math.round(eff.header * 100) + '%';
         } else {
             el.placementNote.hidden = true;
@@ -263,23 +378,49 @@
             const selected = card.dataset.navStyle === d.nav_style;
             card.classList.toggle('is-selected', selected);
             card.setAttribute('aria-checked', String(selected));
-            card.disabled = state.saving || state.missingFields.includes('nav_style');
+            card.disabled = state.saving || !state.availableFields.has('nav_style');
         });
 
-        if (state.missingFields.length > 0) {
+        // Show/hide optional curated fields based on active DB columns
+        el.fieldWraps.forEach((wrap) => {
+            const name = wrap.dataset.wsFieldWrap;
+            wrap.hidden = state.loaded && !state.availableFields.has(name);
+        });
+
+        el.fieldInputs.forEach((input) => {
+            const name = input.dataset.wsField;
+            if (!state.availableFields.has(name)) return;
+            input.disabled = state.saving;
+            if (input.type === 'checkbox') {
+                input.checked = Boolean(Number(d[name]));
+            } else {
+                const val = d[name] ?? '';
+                if (input.value !== String(val)) {
+                    input.value = String(val);
+                }
+            }
+        });
+
+        el.colorPickers.forEach((picker) => {
+            const name = picker.dataset.wsColorPicker;
+            picker.disabled = state.saving || !state.availableFields.has(name);
+            const val = String(d[name] || '').trim();
+            if (/^#[0-9a-f]{6}$/i.test(val)) {
+                picker.value = val;
+            }
+        });
+
+        if (state.missingCoreFields.length > 0) {
             el.schemaWarning.hidden = false;
             el.schemaWarning.textContent =
-                'Databasen mangler kolonnene ' + state.missingFields.join(', ') +
-                ' i tenant_website_general. Disse feltene kan ikke lagres før kolonnene er opprettet.';
+                'Databasen mangler kolonnene ' + state.missingCoreFields.join(', ') +
+                ' i tenant_website_general. Disse kan ikke lagres før kolonnene er opprettet.';
         } else {
             el.schemaWarning.hidden = true;
             el.schemaWarning.textContent = '';
         }
 
-        const dirty = isDirty();
-        el.saveBtn.disabled = state.saving || !state.loaded || !dirty;
-        el.resetBtn.disabled = state.saving || !state.loaded || !dirty;
-
+        renderDirtyState();
         renderPreview();
     }
 
@@ -291,17 +432,25 @@
             const data = await portalRequest(
                 '/saas_portal/api/company_website.php?company_id=' + encodeURIComponent(companyId)
             );
-            state.saved = {
-                navigation_style: data.settings.navigation_style,
-                header_bg_alpha: clampAlpha(data.settings.header_bg_alpha),
-                nav_bg_alpha: clampAlpha(data.settings.nav_bg_alpha),
-                nav_style: data.settings.nav_style
-            };
+            state.availableFields = new Set(Array.isArray(data.schema?.available_fields) ? data.schema.available_fields : []);
+            state.missingCoreFields = Array.isArray(data.schema?.missing_fields) ? data.schema.missing_fields : [];
+
+            state.saved = Object.assign({}, data.settings || {});
+            state.saved.header_bg_alpha = clampAlpha(state.saved.header_bg_alpha);
+            state.saved.nav_bg_alpha = clampAlpha(state.saved.nav_bg_alpha);
             state.draft = Object.assign({}, state.saved);
+
+            state.extraMeta = Array.isArray(data.extra_fields) ? data.extra_fields : [];
+            state.savedExtra = {};
+            state.extraMeta.forEach((f) => {
+                state.savedExtra[f.name] = f.value ?? '';
+            });
+            state.draftExtra = Object.assign({}, state.savedExtra);
+
             state.preview = Object.assign({}, state.preview, data.preview || {});
-            state.missingFields = Array.isArray(data.schema?.missing_fields) ? data.schema.missing_fields : [];
             state.loaded = true;
             setStatus('', '');
+            buildExtraFields();
             render();
         } catch (err) {
             setStatus(err.message || 'Kunne ikke laste website-innstillinger.', 'danger');
@@ -314,15 +463,18 @@
         event.preventDefault();
         if (state.saving || !state.loaded) return;
 
+        const changedSettings = getChangedSettings();
+        const changedExtra = getChangedExtra();
+        if (!Object.keys(changedSettings).length && !Object.keys(changedExtra).length) {
+            return;
+        }
+
         const payload = {
             company_id: companyId,
-            csrf_token: portalCsrf
+            csrf_token: portalCsrf,
+            settings: changedSettings,
+            extra_fields: changedExtra
         };
-        ['navigation_style', 'header_bg_alpha', 'nav_bg_alpha', 'nav_style'].forEach((field) => {
-            if (!state.missingFields.includes(field)) {
-                payload[field] = state.draft[field];
-            }
-        });
 
         state.saving = true;
         render();
@@ -334,13 +486,22 @@
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify(payload)
             });
-            state.saved = {
-                navigation_style: data.settings.navigation_style,
-                header_bg_alpha: clampAlpha(data.settings.header_bg_alpha),
-                nav_bg_alpha: clampAlpha(data.settings.nav_bg_alpha),
-                nav_style: data.settings.nav_style
-            };
+            state.availableFields = new Set(Array.isArray(data.schema?.available_fields) ? data.schema.available_fields : []);
+            state.missingCoreFields = Array.isArray(data.schema?.missing_fields) ? data.schema.missing_fields : [];
+            state.saved = Object.assign({}, data.settings || {});
+            state.saved.header_bg_alpha = clampAlpha(state.saved.header_bg_alpha);
+            state.saved.nav_bg_alpha = clampAlpha(state.saved.nav_bg_alpha);
             state.draft = Object.assign({}, state.saved);
+
+            state.extraMeta = Array.isArray(data.extra_fields) ? data.extra_fields : [];
+            state.savedExtra = {};
+            state.extraMeta.forEach((f) => {
+                state.savedExtra[f.name] = f.value ?? '';
+            });
+            state.draftExtra = Object.assign({}, state.savedExtra);
+            state.preview = Object.assign({}, state.preview, data.preview || {});
+
+            buildExtraFields();
             setStatus(data.message || 'Website-innstillingene er lagret.', 'success');
         } catch (err) {
             setStatus(err.message || 'Kunne ikke lagre website-innstillingene.', 'danger');
@@ -350,6 +511,12 @@
         }
     }
 
+    // Sub-section switching
+    el.subnavBtns.forEach((btn) => {
+        btn.addEventListener('click', () => switchSection(btn.dataset.wsSection));
+    });
+
+    // Header/nav placement + alpha bindings
     el.placementInputs.forEach((input) => {
         input.addEventListener('change', () => {
             if (!input.checked) return;
@@ -380,20 +547,49 @@
         btn.addEventListener('click', () => {
             const target = btn.dataset.alphaTarget;
             const val = clampAlpha(btn.dataset.alphaPreset);
-            if (target === 'header' && !state.missingFields.includes('header_bg_alpha')) {
+            if (target === 'header' && state.availableFields.has('header_bg_alpha')) {
                 state.draft.header_bg_alpha = val;
                 render();
-            } else if (target === 'nav' && !state.missingFields.includes('nav_bg_alpha')) {
+            } else if (target === 'nav' && state.availableFields.has('nav_bg_alpha')) {
                 state.draft.nav_bg_alpha = val;
                 render();
             }
         });
     });
 
+    // Curated field bindings
+    el.fieldInputs.forEach((input) => {
+        const name = input.dataset.wsField;
+        const eventType = input.type === 'checkbox' || input.tagName === 'SELECT' ? 'change' : 'input';
+        input.addEventListener(eventType, () => {
+            state.draft[name] = input.type === 'checkbox' ? (input.checked ? 1 : 0) : input.value;
+            renderDirtyState();
+            if (['site_title', 'primary_color', 'header_bg_color', 'nav_bg_color', 'header_bg_image', 'header_background_image'].includes(name)) {
+                const picker = document.querySelector(`[data-ws-color-picker="${name}"]`);
+                if (picker && /^#[0-9a-f]{6}$/i.test(String(input.value).trim())) {
+                    picker.value = String(input.value).trim();
+                }
+                renderPreview();
+            }
+        });
+    });
+
+    el.colorPickers.forEach((picker) => {
+        const name = picker.dataset.wsColorPicker;
+        picker.addEventListener('input', () => {
+            state.draft[name] = picker.value.toUpperCase();
+            const textInput = document.querySelector(`[data-ws-field="${name}"]`);
+            if (textInput) textInput.value = state.draft[name];
+            renderDirtyState();
+            renderPreview();
+        });
+    });
+
     el.resetBtn.addEventListener('click', () => {
-        if (!state.saved) return;
         state.draft = Object.assign({}, state.saved);
+        state.draftExtra = Object.assign({}, state.savedExtra);
         setStatus('', '');
+        buildExtraFields();
         render();
     });
 
@@ -406,6 +602,7 @@
     });
 
     buildNavStyleCards();
+    switchSection('header');
     render();
     if (el.pane && el.pane.classList.contains('active')) {
         loadWebsiteSettings();

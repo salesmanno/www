@@ -33,7 +33,7 @@ try {
         portalReply(200, ['success' => true] + $service->get($companyId));
     }
 
-    $saved = $service->save($companyId, $data);
+    $saved = $service->save($companyId, $data, $actor);
 
     try {
         require_once __DIR__ . '/../services/ActivityLogger.php';
@@ -42,7 +42,7 @@ try {
             $actor,
             'System',
             'company_website_updated',
-            'oppdaterte website-utseende (alpha og navigasjonsstil)',
+            'oppdaterte website-innstillinger',
             null,
             null,
             30

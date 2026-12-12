@@ -3,10 +3,12 @@ declare(strict_types=1);
 
 class PortalWebsiteSchemaException extends RuntimeException {}
 
-/** Manages company website header/navigation alpha and nav_style settings in tenant_website_general. */
+/** Manages company website settings in tenant_website_general without touching SEO or system audit columns. */
 final class PortalCompanyWebsiteService
 {
     public const NAVIGATION_STYLES = ['top', 'header', 'side'];
+    public const HEADER_LAYOUTS = ['standard', 'centered', 'minimal'];
+    public const FOOTER_LAYOUTS = ['standard', 'minimal', 'extended'];
 
     public const NAV_STYLES = [
         'line',
@@ -24,11 +26,78 @@ final class PortalCompanyWebsiteService
         'frosted_gallery',
     ];
 
-    public const EDITABLE_FIELDS = [
+    public const CORE_HEADER_FIELDS = [
         'navigation_style',
         'header_bg_alpha',
         'nav_bg_alpha',
         'nav_style',
+    ];
+
+    /** Columns managed elsewhere or owned by the system; never writable here. */
+    private const PROTECTED_COLUMNS = [
+        'id',
+        'company_id',
+        'created_at',
+        'created_by',
+        'updated_at',
+        'updated_by',
+        'seo_title',
+        'seo_description',
+        'seo_keywords',
+        'canonical_url',
+    ];
+
+    /** Curated field definitions: type => alpha|choice|color|bool|email|url|text|textarea */
+    private const CURATED_FIELDS = [
+        // Header & navigation
+        'navigation_style' => ['type' => 'choice', 'choices' => self::NAVIGATION_STYLES, 'default' => 'top'],
+        'header_bg_alpha' => ['type' => 'alpha', 'default' => 1.0],
+        'nav_bg_alpha' => ['type' => 'alpha', 'default' => 1.0],
+        'nav_style' => ['type' => 'choice', 'choices' => self::NAV_STYLES, 'default' => 'line'],
+        'header_layout' => ['type' => 'choice', 'choices' => self::HEADER_LAYOUTS, 'default' => 'standard'],
+        'header_bg_color' => ['type' => 'color', 'default' => '#FFFFFF'],
+        'nav_bg_color' => ['type' => 'color', 'default' => '#F8FAF8'],
+        'header_bg_image' => ['type' => 'url', 'max' => 500, 'default' => ''],
+        'header_background_image' => ['type' => 'url', 'max' => 500, 'default' => ''],
+
+        // Branding & colors
+        'site_title' => ['type' => 'text', 'max' => 255, 'default' => ''],
+        'site_description' => ['type' => 'textarea', 'max' => 10000, 'default' => ''],
+        'logo_url' => ['type' => 'url', 'max' => 500, 'default' => ''],
+        'favicon_url' => ['type' => 'url', 'max' => 500, 'default' => ''],
+        'primary_color' => ['type' => 'color', 'default' => '#3366CC'],
+        'secondary_color' => ['type' => 'color', 'default' => '#666666'],
+        'accent_color' => ['type' => 'color', 'default' => '#28635C'],
+        'body_bg_color' => ['type' => 'color', 'default' => '#FFFFFF'],
+        'text_color' => ['type' => 'color', 'default' => '#293C40'],
+        'font_family' => ['type' => 'text', 'max' => 150, 'default' => ''],
+        'show_logo' => ['type' => 'bool', 'default' => 1],
+        'show_contact_info' => ['type' => 'bool', 'default' => 1],
+
+        // Hero & homepage
+        'hero_enabled' => ['type' => 'bool', 'default' => 1],
+        'hero_title' => ['type' => 'text', 'max' => 255, 'default' => ''],
+        'hero_description' => ['type' => 'textarea', 'max' => 10000, 'default' => ''],
+        'hero_image_url' => ['type' => 'url', 'max' => 500, 'default' => ''],
+        'hero_button_text' => ['type' => 'text', 'max' => 100, 'default' => ''],
+        'hero_button_url' => ['type' => 'url', 'max' => 500, 'default' => ''],
+
+        // Contact & footer
+        'contact_email' => ['type' => 'email', 'max' => 255, 'default' => ''],
+        'contact_phone' => ['type' => 'text', 'max' => 50, 'default' => ''],
+        'contact_address' => ['type' => 'textarea', 'max' => 2000, 'default' => ''],
+        'social_media_links' => ['type' => 'textarea', 'max' => 10000, 'default' => ''],
+        'footer_layout' => ['type' => 'choice', 'choices' => self::FOOTER_LAYOUTS, 'default' => 'standard'],
+        'footer_text' => ['type' => 'textarea', 'max' => 10000, 'default' => ''],
+        'footer_links' => ['type' => 'textarea', 'max' => 10000, 'default' => ''],
+
+        // Status & advanced
+        'is_active' => ['type' => 'bool', 'default' => 1],
+        'maintenance_mode' => ['type' => 'bool', 'default' => 0],
+        'maintenance_message' => ['type' => 'textarea', 'max' => 10000, 'default' => ''],
+        'google_analytics_id' => ['type' => 'text', 'max' => 100, 'default' => ''],
+        'custom_css' => ['type' => 'textarea', 'max' => 50000, 'default' => ''],
+        'custom_js' => ['type' => 'textarea', 'max' => 50000, 'default' => ''],
     ];
 
     private PDO $db;
@@ -43,14 +112,32 @@ final class PortalCompanyWebsiteService
         return strtolower((string)$this->db->getAttribute(PDO::ATTR_DRIVER_NAME)) === 'sqlite';
     }
 
-    /** @return list<string> */
-    private function tableColumns(string $table): array
+    /** @return array<string, array{name:string, type:string, nullable:bool}> */
+    private function columnMetadata(string $table): array
     {
+        $meta = [];
         if ($this->isSqlite()) {
             $rows = $this->db->query("PRAGMA table_info(`{$table}`)")->fetchAll(PDO::FETCH_ASSOC);
-            return array_values(array_map(static fn(array $r): string => (string)$r['name'], $rows));
+            foreach ($rows as $row) {
+                $name = (string)$row['name'];
+                $meta[$name] = [
+                    'name' => $name,
+                    'type' => strtolower((string)($row['type'] ?? 'text')),
+                    'nullable' => ((int)($row['notnull'] ?? 0)) === 0,
+                ];
+            }
+            return $meta;
         }
-        return array_values($this->db->query("SHOW COLUMNS FROM `{$table}`")->fetchAll(PDO::FETCH_COLUMN));
+        $rows = $this->db->query("SHOW COLUMNS FROM `{$table}`")->fetchAll(PDO::FETCH_ASSOC);
+        foreach ($rows as $row) {
+            $name = (string)$row['Field'];
+            $meta[$name] = [
+                'name' => $name,
+                'type' => strtolower((string)($row['Type'] ?? 'text')),
+                'nullable' => strcasecmp((string)($row['Null'] ?? 'YES'), 'YES') === 0,
+            ];
+        }
+        return $meta;
     }
 
     private function tableExists(string $table): bool
@@ -84,7 +171,7 @@ final class PortalCompanyWebsiteService
         if ($companyId === '' || strlen($companyId) > 64) {
             throw new InvalidArgumentException('Ugyldig bedrifts-ID.');
         }
-        $companyCols = $this->tableColumns('tenant_companies');
+        $companyCols = array_keys($this->columnMetadata('tenant_companies'));
         $select = ['id', 'name'];
         foreach (['subdomain', 'logo_url'] as $opt) {
             if (in_array($opt, $companyCols, true)) {
@@ -128,6 +215,108 @@ final class PortalCompanyWebsiteService
         ];
     }
 
+    private static function validateCuratedValue(string $field, mixed $value, array $spec): mixed
+    {
+        $type = $spec['type'];
+        if ($type === 'alpha') {
+            return self::normalizeAlpha($value, $field);
+        }
+        if ($type === 'choice') {
+            $str = is_string($value) ? trim($value) : '';
+            if (!in_array($str, $spec['choices'], true)) {
+                throw new InvalidArgumentException("Ugyldig verdi for {$field}.");
+            }
+            return $str;
+        }
+        if ($type === 'bool') {
+            $parsed = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($parsed === null) {
+                throw new InvalidArgumentException("Ugyldig av/på-verdi for {$field}.");
+            }
+            return $parsed ? 1 : 0;
+        }
+        if ($type === 'color') {
+            if (!is_string($value)) {
+                throw new InvalidArgumentException("Ugyldig fargeverdi for {$field}.");
+            }
+            $trimmed = trim($value);
+            if ($trimmed === '') {
+                return '';
+            }
+            if (!preg_match('/^#[0-9a-f]{6}$/iD', $trimmed)) {
+                throw new InvalidArgumentException("Fargen {$field} må ha formatet #RRGGBB.");
+            }
+            return strtoupper($trimmed);
+        }
+        if ($type === 'email') {
+            if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || mb_strlen($value, 'UTF-8') > $spec['max']) {
+                throw new InvalidArgumentException("Ugyldig eller for lang verdi for {$field}.");
+            }
+            $trimmed = trim($value);
+            if ($trimmed !== '' && !filter_var($trimmed, FILTER_VALIDATE_EMAIL)) {
+                throw new InvalidArgumentException('Ugyldig kontakt-e-post.');
+            }
+            return $trimmed;
+        }
+        if ($type === 'url') {
+            if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || mb_strlen($value, 'UTF-8') > $spec['max']) {
+                throw new InvalidArgumentException("Ugyldig eller for lang adresse for {$field}.");
+            }
+            $trimmed = trim($value);
+            if ($trimmed !== '' && preg_match('/^\s*(?:javascript|data|vbscript):/i', $trimmed)) {
+                throw new InvalidArgumentException("Ugyldig adresseformat for {$field}.");
+            }
+            return $trimmed;
+        }
+        // text / textarea
+        if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || mb_strlen($value, 'UTF-8') > $spec['max']) {
+            throw new InvalidArgumentException("Ugyldig eller for lang verdi for {$field}.");
+        }
+        return $type === 'text' ? trim($value) : $value;
+    }
+
+    private static function validateExtraColumnValue(string $field, mixed $value, array $colMeta): mixed
+    {
+        $sqlType = $colMeta['type'];
+        if ($value === null || $value === '') {
+            if (preg_match('/\b(int|decimal|float|double|real|numeric)\b/', $sqlType)) {
+                return $colMeta['nullable'] ? null : 0;
+            }
+            return '';
+        }
+        if (str_contains($sqlType, 'tinyint(1)') || str_contains($sqlType, 'bool')) {
+            $parsed = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
+            if ($parsed === null) {
+                throw new InvalidArgumentException("Ugyldig av/på-verdi for {$field}.");
+            }
+            return $parsed ? 1 : 0;
+        }
+        if (preg_match('/\b(decimal|float|double|real|numeric)\b/', $sqlType)) {
+            if (is_bool($value) || !is_numeric($value)) {
+                throw new InvalidArgumentException("Ugyldig tallverdi for {$field}.");
+            }
+            $num = (float)$value;
+            if (!is_finite($num)) {
+                throw new InvalidArgumentException("Ugyldig tallverdi for {$field}.");
+            }
+            return $num;
+        }
+        if (preg_match('/\bint\b/', $sqlType)) {
+            if (is_bool($value) || filter_var($value, FILTER_VALIDATE_INT) === false) {
+                throw new InvalidArgumentException("Ugyldig heltall for {$field}.");
+            }
+            return (int)$value;
+        }
+        if (!is_string($value) && !is_numeric($value)) {
+            throw new InvalidArgumentException("Ugyldig tekstverdi for {$field}.");
+        }
+        $str = (string)$value;
+        if (!mb_check_encoding($str, 'UTF-8') || mb_strlen($str, 'UTF-8') > 20000) {
+            throw new InvalidArgumentException("Ugyldig eller for lang verdi for {$field}.");
+        }
+        return $str;
+    }
+
     public function get(string $companyId): array
     {
         $company = $this->company($companyId);
@@ -135,124 +324,169 @@ final class PortalCompanyWebsiteService
             throw new PortalWebsiteSchemaException('Tabellen tenant_website_general finnes ikke i den aktive databasen.');
         }
 
-        $columns = $this->tableColumns('tenant_website_general');
-        $available = array_values(array_intersect(self::EDITABLE_FIELDS, $columns));
-        $missing = array_values(array_diff(self::EDITABLE_FIELDS, $columns));
+        $meta = $this->columnMetadata('tenant_website_general');
+        $columns = array_keys($meta);
+        $availableCurated = array_values(array_intersect(array_keys(self::CURATED_FIELDS), $columns));
+        $missingCore = array_values(array_diff(self::CORE_HEADER_FIELDS, $columns));
 
-        $previewCandidates = [
-            'site_title',
-            'primary_color',
-            'secondary_color',
-            'header_bg_color',
-            'nav_bg_color',
-            'body_bg_color',
-            'header_bg_image',
-            'header_background_image',
-            'hero_image_url',
-        ];
-        $selectCols = array_values(array_unique(array_merge(
-            ['company_id'],
-            $available,
-            array_values(array_intersect($previewCandidates, $columns))
-        )));
+        $extraColumnNames = array_values(array_filter(
+            $columns,
+            static fn(string $c): bool =>
+                !in_array($c, self::PROTECTED_COLUMNS, true) &&
+                !array_key_exists($c, self::CURATED_FIELDS) &&
+                $c !== 'homepage_module' &&
+                $c !== 'is_published' &&
+                $c !== 'is_enabled'
+        ));
 
+        $selectCols = array_values(array_unique(array_merge(['company_id'], $availableCurated, $extraColumnNames)));
         $quoted = implode(', ', array_map(static fn(string $c): string => "`{$c}`", $selectCols));
         $stmt = $this->db->prepare("SELECT {$quoted} FROM tenant_website_general WHERE company_id = ? LIMIT 1");
         $stmt->execute([$companyId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC) ?: [];
 
-        $navigationStyle = isset($row['navigation_style']) && in_array((string)$row['navigation_style'], self::NAVIGATION_STYLES, true)
-            ? (string)$row['navigation_style']
-            : 'top';
+        $settings = [];
+        foreach (self::CURATED_FIELDS as $field => $spec) {
+            $present = array_key_exists($field, $meta);
+            if (!$present && !in_array($field, self::CORE_HEADER_FIELDS, true)) {
+                continue;
+            }
+            $raw = array_key_exists($field, $row) ? $row[$field] : null;
+            if ($spec['type'] === 'alpha') {
+                $settings[$field] = ($raw !== null && is_numeric($raw))
+                    ? max(0.0, min(1.0, round((float)$raw, 2)))
+                    : (float)$spec['default'];
+            } elseif ($spec['type'] === 'choice') {
+                $settings[$field] = (is_string($raw) && in_array($raw, $spec['choices'], true))
+                    ? $raw
+                    : $spec['default'];
+            } elseif ($spec['type'] === 'bool') {
+                $settings[$field] = $raw === null ? (int)$spec['default'] : ((int)$raw ? 1 : 0);
+            } else {
+                $settings[$field] = $raw === null ? (string)$spec['default'] : (string)$raw;
+            }
+        }
 
-        $headerAlpha = array_key_exists('header_bg_alpha', $row) && $row['header_bg_alpha'] !== null && is_numeric($row['header_bg_alpha'])
-            ? max(0.0, min(1.0, round((float)$row['header_bg_alpha'], 2)))
-            : 1.0;
+        $effective = self::effectiveAlphas(
+            (string)$settings['navigation_style'],
+            (float)$settings['header_bg_alpha'],
+            (float)$settings['nav_bg_alpha']
+        );
+        $settings['effective_header_bg_alpha'] = $effective['effective_header_bg_alpha'];
+        $settings['effective_nav_bg_alpha'] = $effective['effective_nav_bg_alpha'];
 
-        $navAlpha = array_key_exists('nav_bg_alpha', $row) && $row['nav_bg_alpha'] !== null && is_numeric($row['nav_bg_alpha'])
-            ? max(0.0, min(1.0, round((float)$row['nav_bg_alpha'], 2)))
-            : 1.0;
-
-        $navStyle = isset($row['nav_style']) && in_array((string)$row['nav_style'], self::NAV_STYLES, true)
-            ? (string)$row['nav_style']
-            : 'line';
-
-        $effective = self::effectiveAlphas($navigationStyle, $headerAlpha, $navAlpha);
+        $extraFields = [];
+        foreach ($extraColumnNames as $colName) {
+            $sqlType = $meta[$colName]['type'];
+            $inputKind = 'text';
+            if (str_contains($sqlType, 'tinyint(1)') || str_contains($sqlType, 'bool')) {
+                $inputKind = 'bool';
+            } elseif (preg_match('/\b(int|decimal|float|double|real|numeric)\b/', $sqlType)) {
+                $inputKind = 'number';
+            } elseif (str_contains($sqlType, 'text') || str_contains($sqlType, 'json')) {
+                $inputKind = 'textarea';
+            }
+            $extraFields[] = [
+                'name' => $colName,
+                'kind' => $inputKind,
+                'value' => array_key_exists($colName, $row) && $row[$colName] !== null ? (string)$row[$colName] : '',
+            ];
+        }
 
         $headerBgImage = '';
         foreach (['header_bg_image', 'header_background_image'] as $imgCol) {
-            if (!empty($row[$imgCol]) && is_string($row[$imgCol])) {
-                $headerBgImage = trim($row[$imgCol]);
+            if (!empty($settings[$imgCol])) {
+                $headerBgImage = trim((string)$settings[$imgCol]);
                 break;
             }
         }
 
         return [
-            'settings' => [
-                'navigation_style' => $navigationStyle,
-                'header_bg_alpha' => $headerAlpha,
-                'nav_bg_alpha' => $navAlpha,
-                'nav_style' => $navStyle,
-                'effective_header_bg_alpha' => $effective['effective_header_bg_alpha'],
-                'effective_nav_bg_alpha' => $effective['effective_nav_bg_alpha'],
-            ],
+            'settings' => $settings,
+            'extra_fields' => $extraFields,
             'preview' => [
                 'company_name' => (string)($company['name'] ?? ''),
-                'site_title' => trim((string)($row['site_title'] ?? '')) !== '' ? (string)$row['site_title'] : (string)($company['name'] ?? ''),
+                'site_title' => trim((string)($settings['site_title'] ?? '')) !== ''
+                    ? (string)$settings['site_title']
+                    : (string)($company['name'] ?? ''),
                 'subdomain' => (string)($company['subdomain'] ?? ''),
-                'logo_url' => (string)($company['logo_url'] ?? ''),
-                'primary_color' => (string)($row['primary_color'] ?? '#28635c'),
-                'secondary_color' => (string)($row['secondary_color'] ?? '#4a7c73'),
-                'header_bg_color' => (string)($row['header_bg_color'] ?? '#ffffff'),
-                'nav_bg_color' => (string)($row['nav_bg_color'] ?? ($row['header_bg_color'] ?? '#f8faf8')),
+                'logo_url' => trim((string)($settings['logo_url'] ?? '')) !== ''
+                    ? (string)$settings['logo_url']
+                    : (string)($company['logo_url'] ?? ''),
+                'primary_color' => (string)($settings['primary_color'] ?? '#28635c'),
+                'secondary_color' => (string)($settings['secondary_color'] ?? '#4a7c73'),
+                'header_bg_color' => (string)($settings['header_bg_color'] ?? '#ffffff'),
+                'nav_bg_color' => (string)($settings['nav_bg_color'] ?? ($settings['header_bg_color'] ?? '#f8faf8')),
                 'header_bg_image' => $headerBgImage,
                 'has_header_bg_image' => $headerBgImage !== '',
             ],
             'schema' => [
-                'available_fields' => $available,
-                'missing_fields' => $missing,
+                'available_fields' => $availableCurated,
+                'missing_fields' => $missingCore,
             ],
         ];
     }
 
-    public function save(string $companyId, array $input): array
+    public function save(string $companyId, array $input, ?string $actorId = null): array
     {
         if (!$this->tableExists('tenant_website_general')) {
             throw new PortalWebsiteSchemaException('Tabellen tenant_website_general finnes ikke i den aktive databasen.');
         }
 
+        $meta = $this->columnMetadata('tenant_website_general');
+        $columns = array_keys($meta);
+
+        // Support either flat fields or nested settings + extra_fields
+        $rawFields = is_array($input['settings'] ?? null) ? $input['settings'] : $input;
+        $rawExtra = is_array($input['extra_fields'] ?? null) ? $input['extra_fields'] : [];
+
+        $ignoreKeys = ['company_id', 'csrf_token', 'settings', 'extra_fields'];
         $updates = [];
-        if (array_key_exists('navigation_style', $input)) {
-            $navPlacement = is_string($input['navigation_style']) ? trim($input['navigation_style']) : '';
-            if (!in_array($navPlacement, self::NAVIGATION_STYLES, true)) {
-                throw new InvalidArgumentException('Ugyldig navigasjonsplassering. Velg top, header eller side.');
+        $missingRequested = [];
+
+        foreach ($rawFields as $key => $value) {
+            if (!is_string($key) || in_array($key, $ignoreKeys, true)) {
+                continue;
             }
-            $updates['navigation_style'] = $navPlacement;
-        }
-        if (array_key_exists('header_bg_alpha', $input)) {
-            $updates['header_bg_alpha'] = self::normalizeAlpha($input['header_bg_alpha'], 'header_bg_alpha');
-        }
-        if (array_key_exists('nav_bg_alpha', $input)) {
-            $updates['nav_bg_alpha'] = self::normalizeAlpha($input['nav_bg_alpha'], 'nav_bg_alpha');
-        }
-        if (array_key_exists('nav_style', $input)) {
-            $navStyle = is_string($input['nav_style']) ? trim($input['nav_style']) : '';
-            if (!in_array($navStyle, self::NAV_STYLES, true)) {
-                throw new InvalidArgumentException('Ugyldig nav_style-variant.');
+            if (in_array($key, self::PROTECTED_COLUMNS, true)) {
+                throw new InvalidArgumentException("Feltet {$key} kan ikke endres fra Website-fanen.");
             }
-            $updates['nav_style'] = $navStyle;
+            if (array_key_exists($key, self::CURATED_FIELDS)) {
+                $validated = self::validateCuratedValue($key, $value, self::CURATED_FIELDS[$key]);
+                if (!in_array($key, $columns, true)) {
+                    $missingRequested[] = $key;
+                    continue;
+                }
+                $updates[$key] = $validated;
+            } elseif (in_array($key, $columns, true)) {
+                $updates[$key] = self::validateExtraColumnValue($key, $value, $meta[$key]);
+            } else {
+                throw new InvalidArgumentException("Ukjent website-felt: {$key}.");
+            }
+        }
+
+        foreach ($rawExtra as $key => $value) {
+            if (!is_string($key) || $key === '') {
+                continue;
+            }
+            if (in_array($key, self::PROTECTED_COLUMNS, true)) {
+                throw new InvalidArgumentException("Feltet {$key} kan ikke endres fra Website-fanen.");
+            }
+            if (!in_array($key, $columns, true)) {
+                $missingRequested[] = $key;
+                continue;
+            }
+            $updates[$key] = self::validateExtraColumnValue($key, $value, $meta[$key]);
+        }
+
+        if ($missingRequested !== []) {
+            throw new PortalWebsiteSchemaException(
+                'Databasen mangler følgende kolonner i tenant_website_general: ' . implode(', ', array_unique($missingRequested)) . '.'
+            );
         }
 
         if ($updates === []) {
             throw new InvalidArgumentException('Ingen gyldige website-felter ble sendt inn.');
-        }
-
-        $columns = $this->tableColumns('tenant_website_general');
-        $missing = array_values(array_diff(array_keys($updates), $columns));
-        if ($missing !== []) {
-            throw new PortalWebsiteSchemaException(
-                'Databasen mangler følgende kolonner i tenant_website_general: ' . implode(', ', $missing) . '.'
-            );
         }
 
         $this->requireTransactional(['tenant_companies', 'tenant_website_general']);
@@ -284,6 +518,9 @@ final class PortalCompanyWebsiteService
                         $insert[$flag] = 0;
                     }
                 }
+                if ($actorId !== null && in_array('created_by', $columns, true) && $this->creatorColumnAllowsSaasAdmin()) {
+                    $insert['created_by'] = $actorId;
+                }
                 $colNames = '`' . implode('`, `', array_keys($insert)) . '`';
                 $placeholders = implode(', ', array_fill(0, count($insert), '?'));
                 $stmt = $this->db->prepare("INSERT INTO tenant_website_general ({$colNames}) VALUES ({$placeholders})");
@@ -301,6 +538,20 @@ final class PortalCompanyWebsiteService
         }
 
         return $this->get($companyId);
+    }
+
+    private function creatorColumnAllowsSaasAdmin(): bool
+    {
+        if ($this->isSqlite()) {
+            return true;
+        }
+        $stmt = $this->db->query(
+            "SELECT REFERENCED_TABLE_NAME FROM information_schema.KEY_COLUMN_USAGE
+             WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'tenant_website_general'
+               AND COLUMN_NAME = 'created_by' AND REFERENCED_TABLE_NAME IS NOT NULL LIMIT 1"
+        );
+        $target = $stmt ? $stmt->fetchColumn() : false;
+        return $target === false || $target === 'saas_admins';
     }
 
     private static function uuidV4(): string

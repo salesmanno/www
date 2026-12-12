@@ -860,10 +860,11 @@ if (!$company) {
                     <form id="companyWebsiteForm" novalidate>
                         <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
                             <div>
-                                <h3 class="section-title mb-1"><i class="bi bi-window me-2"></i>Website — Header &amp; navigasjon</h3>
-                                <p class="text-muted small mb-0">Styr gjennomsiktighet for header og navigasjon (0 = skjult bakgrunnsflate, 1 = heldekkende) og velg navigasjonsstil. Logo, firmanavn, lenker og sosiale ikoner beholder full synlighet.</p>
+                                <h3 class="section-title mb-1"><i class="bi bi-window me-2"></i>Website</h3>
+                                <p class="text-muted small mb-0">Rediger design, header/navigasjon, hero, kontaktinformasjon, footer og status for <?= htmlspecialchars($company['name']) ?>.</p>
                             </div>
                             <div class="d-flex align-items-center gap-2">
+                                <span id="websiteDirtyCount" class="badge bg-warning-subtle text-dark border" hidden></span>
                                 <button type="button" class="btn btn-outline-secondary btn-sm" id="websiteResetBtn" disabled>Tilbakestill</button>
                                 <button type="submit" class="btn btn-primary-custom btn-sm" id="websiteSaveBtn" disabled><i class="bi bi-save me-1"></i>Lagre</button>
                             </div>
@@ -872,93 +873,322 @@ if (!$company) {
                         <div id="websiteEditorStatus" role="status" aria-live="polite"></div>
                         <div id="websiteSchemaWarning" class="alert alert-warning py-2 small" role="alert" hidden></div>
 
-                        <!-- Compact live preview -->
-                        <div class="ws-preview-canvas mb-3" id="websitePreviewCanvas" aria-label="Forhåndsvisning av header og navigasjon">
-                            <div class="ws-preview-shell" id="websitePreviewShell" data-placement="top" data-nav-style="line">
-                                <div class="ws-preview-header" id="websitePreviewHeader">
-                                    <span class="ws-preview-identity">
-                                        <span class="ws-preview-logo-dot"><i class="bi bi-building"></i></span>
-                                        <span id="websitePreviewBrand"><?= htmlspecialchars($company['name']) ?></span>
-                                    </span>
-                                    <span class="ws-preview-socials" aria-hidden="true">
-                                        <i class="bi bi-instagram"></i>
-                                        <i class="bi bi-facebook"></i>
-                                        <i class="bi bi-envelope"></i>
-                                    </span>
+                        <!-- Compact sub-section pills -->
+                        <div class="ws-subnav mb-3" role="tablist" aria-label="Website-seksjoner">
+                            <button type="button" class="ws-subnav-btn is-active" role="tab" aria-selected="true" data-ws-section="header">
+                                <i class="bi bi-layout-navbar me-1"></i>Header &amp; Navigasjon
+                            </button>
+                            <button type="button" class="ws-subnav-btn" role="tab" aria-selected="false" data-ws-section="branding">
+                                <i class="bi bi-palette me-1"></i>Merkevare &amp; Farger
+                            </button>
+                            <button type="button" class="ws-subnav-btn" role="tab" aria-selected="false" data-ws-section="hero">
+                                <i class="bi bi-card-image me-1"></i>Hero &amp; Forside
+                            </button>
+                            <button type="button" class="ws-subnav-btn" role="tab" aria-selected="false" data-ws-section="contact">
+                                <i class="bi bi-envelope me-1"></i>Kontakt &amp; Footer
+                            </button>
+                            <button type="button" class="ws-subnav-btn" role="tab" aria-selected="false" data-ws-section="advanced">
+                                <i class="bi bi-sliders me-1"></i>Status &amp; Avansert
+                            </button>
+                        </div>
+
+                        <!-- 1. Header & Navigasjon -->
+                        <div class="ws-section" data-ws-panel="header">
+                            <div class="ws-preview-canvas mb-3" id="websitePreviewCanvas" aria-label="Forhåndsvisning av header og navigasjon">
+                                <div class="ws-preview-shell" id="websitePreviewShell" data-placement="top" data-nav-style="line">
+                                    <div class="ws-preview-header" id="websitePreviewHeader">
+                                        <span class="ws-preview-identity">
+                                            <span class="ws-preview-logo-dot"><i class="bi bi-building"></i></span>
+                                            <span id="websitePreviewBrand"><?= htmlspecialchars($company['name']) ?></span>
+                                        </span>
+                                        <span class="ws-preview-socials" aria-hidden="true">
+                                            <i class="bi bi-instagram"></i>
+                                            <i class="bi bi-facebook"></i>
+                                            <i class="bi bi-envelope"></i>
+                                        </span>
+                                    </div>
+                                    <div class="ws-preview-nav" id="websitePreviewNav" aria-hidden="true">
+                                        <span class="ws-preview-tab">Hjem</span>
+                                        <span class="ws-preview-tab is-active">Tjenester</span>
+                                        <span class="ws-preview-tab">Kontakt</span>
+                                    </div>
+                                    <div class="ws-preview-body-stub">
+                                        <span>Forhåndsvisning — logo, tekst og ikoner beholder full synlighet</span>
+                                        <span class="badge bg-light text-dark border" id="websiteEffectiveAlphaBadge" hidden></span>
+                                    </div>
                                 </div>
-                                <div class="ws-preview-nav" id="websitePreviewNav" aria-hidden="true">
-                                    <span class="ws-preview-tab">Hjem</span>
-                                    <span class="ws-preview-tab is-active">Tjenester</span>
-                                    <span class="ws-preview-tab">Kontakt</span>
+                            </div>
+                            <div id="websitePreviewImageNote" class="small text-muted mb-3" hidden>
+                                <i class="bi bi-image me-1"></i>Header-bakgrunnsbilde er konfigurert; med delvis alpha kan bildet fortsatt vises som et eget lag.
+                            </div>
+
+                            <div class="ws-controls-row mb-3">
+                                <div class="ws-control-card">
+                                    <div class="ws-control-head">
+                                        <label>Plassering (<code>navigation_style</code>)</label>
+                                    </div>
+                                    <div class="btn-group btn-group-sm w-100" role="group" aria-label="Navigasjonsplassering">
+                                        <input type="radio" class="btn-check" name="website_navigation_style" id="wsPlacementTop" value="top" checked>
+                                        <label class="btn btn-outline-secondary" for="wsPlacementTop">Topp</label>
+                                        <input type="radio" class="btn-check" name="website_navigation_style" id="wsPlacementHeader" value="header">
+                                        <label class="btn btn-outline-secondary" for="wsPlacementHeader">I header</label>
+                                        <input type="radio" class="btn-check" name="website_navigation_style" id="wsPlacementSide" value="side">
+                                        <label class="btn btn-outline-secondary" for="wsPlacementSide">Side</label>
+                                    </div>
+                                    <div id="websitePlacementNote" class="small text-muted mt-2" hidden>
+                                        Ved <code>header</code> brukes den laveste verdien av <code>header_bg_alpha</code> og <code>nav_bg_alpha</code>.
+                                    </div>
                                 </div>
-                                <div class="ws-preview-body-stub">
-                                    <span>Forhåndsvisning over bakgrunn</span>
-                                    <span class="badge bg-light text-dark border" id="websiteEffectiveAlphaBadge" hidden></span>
+
+                                <div class="ws-control-card">
+                                    <div class="ws-control-head">
+                                        <label for="websiteHeaderAlphaSlider">Header-bakgrunn (<code>header_bg_alpha</code>)</label>
+                                        <span class="ws-alpha-pct" id="websiteHeaderAlphaPct">100%</span>
+                                    </div>
+                                    <div class="ws-alpha-inputs">
+                                        <input type="range" id="websiteHeaderAlphaSlider" min="0" max="1" step="0.05" value="1">
+                                        <input type="number" class="form-control form-control-sm" id="websiteHeaderAlphaNumber" min="0" max="1" step="0.05" value="1.00" aria-label="header_bg_alpha verdi">
+                                    </div>
+                                    <div class="ws-alpha-presets">
+                                        <button type="button" class="btn btn-outline-secondary btn-sm" data-alpha-target="header" data-alpha-preset="0">0 (skjult)</button>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm" data-alpha-target="header" data-alpha-preset="0.5">0.5</button>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm" data-alpha-target="header" data-alpha-preset="1">1 (heldekkende)</button>
+                                    </div>
+                                </div>
+
+                                <div class="ws-control-card">
+                                    <div class="ws-control-head">
+                                        <label for="websiteNavAlphaSlider">Navigasjonsbakgrunn (<code>nav_bg_alpha</code>)</label>
+                                        <span class="ws-alpha-pct" id="websiteNavAlphaPct">100%</span>
+                                    </div>
+                                    <div class="ws-alpha-inputs">
+                                        <input type="range" id="websiteNavAlphaSlider" min="0" max="1" step="0.05" value="1">
+                                        <input type="number" class="form-control form-control-sm" id="websiteNavAlphaNumber" min="0" max="1" step="0.05" value="1.00" aria-label="nav_bg_alpha verdi">
+                                    </div>
+                                    <div class="ws-alpha-presets">
+                                        <button type="button" class="btn btn-outline-secondary btn-sm" data-alpha-target="nav" data-alpha-preset="0">0 (skjult)</button>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm" data-alpha-target="nav" data-alpha-preset="0.5">0.5</button>
+                                        <button type="button" class="btn btn-outline-secondary btn-sm" data-alpha-target="nav" data-alpha-preset="1">1 (heldekkende)</button>
+                                    </div>
+                                </div>
+                            </div>
+
+                            <div class="row g-2 mb-3">
+                                <div class="col-md-4" data-ws-field-wrap="header_layout">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_header_layout">Header-layout</label>
+                                    <select class="form-select form-select-sm" id="ws_header_layout" data-ws-field="header_layout">
+                                        <option value="standard">Standard</option>
+                                        <option value="centered">Sentrert</option>
+                                        <option value="minimal">Minimal</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-4" data-ws-field-wrap="header_bg_color">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_header_bg_color">Header-bakgrunnsfarge</label>
+                                    <div class="ws-color-input">
+                                        <input type="color" class="form-control form-control-color form-control-sm" data-ws-color-picker="header_bg_color" value="#FFFFFF">
+                                        <input type="text" class="form-control form-control-sm" id="ws_header_bg_color" data-ws-field="header_bg_color" placeholder="#FFFFFF" maxlength="7">
+                                    </div>
+                                </div>
+                                <div class="col-md-4" data-ws-field-wrap="nav_bg_color">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_nav_bg_color">Navigasjonsfarge</label>
+                                    <div class="ws-color-input">
+                                        <input type="color" class="form-control form-control-color form-control-sm" data-ws-color-picker="nav_bg_color" value="#F8FAF8">
+                                        <input type="text" class="form-control form-control-sm" id="ws_nav_bg_color" data-ws-field="nav_bg_color" placeholder="#F8FAF8" maxlength="7">
+                                    </div>
+                                </div>
+                                <div class="col-12" data-ws-field-wrap="header_bg_image">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_header_bg_image">Header-bakgrunnsbilde (URL)</label>
+                                    <input type="text" class="form-control form-control-sm" id="ws_header_bg_image" data-ws-field="header_bg_image" placeholder="https://… eller /uploads/…">
+                                </div>
+                                <div class="col-12" data-ws-field-wrap="header_background_image">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_header_background_image">Header-bakgrunnsbilde (URL)</label>
+                                    <input type="text" class="form-control form-control-sm" id="ws_header_background_image" data-ws-field="header_background_image" placeholder="https://… eller /uploads/…">
+                                </div>
+                            </div>
+
+                            <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-2">
+                                <h4 class="h6 mb-0">Navigasjonsstil (<code>nav_style</code>)</h4>
+                                <span class="small text-muted">13 varianter — stilspesifikke bakgrunner og blur følger alpha-verdien</span>
+                            </div>
+                            <div class="ws-style-grid" id="websiteNavStyleGrid" role="radiogroup" aria-label="Velg navigasjonsstil"></div>
+                        </div>
+
+                        <!-- 2. Merkevare & Farger -->
+                        <div class="ws-section" data-ws-panel="branding" hidden>
+                            <div class="row g-3">
+                                <div class="col-md-6" data-ws-field-wrap="site_title">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_site_title">Nettstedstittel</label>
+                                    <input type="text" class="form-control form-control-sm" id="ws_site_title" data-ws-field="site_title" maxlength="255">
+                                </div>
+                                <div class="col-md-6" data-ws-field-wrap="font_family">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_font_family">Skrifttype (font_family)</label>
+                                    <input type="text" class="form-control form-control-sm" id="ws_font_family" data-ws-field="font_family" placeholder="Inter, system-ui, sans-serif" maxlength="150">
+                                </div>
+                                <div class="col-12" data-ws-field-wrap="site_description">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_site_description">Beskrivelse / slagord</label>
+                                    <textarea class="form-control form-control-sm" id="ws_site_description" data-ws-field="site_description" rows="2"></textarea>
+                                </div>
+                                <div class="col-md-6" data-ws-field-wrap="logo_url">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_logo_url">Logo-URL</label>
+                                    <input type="text" class="form-control form-control-sm" id="ws_logo_url" data-ws-field="logo_url" maxlength="500">
+                                </div>
+                                <div class="col-md-6" data-ws-field-wrap="favicon_url">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_favicon_url">Favicon-URL</label>
+                                    <input type="text" class="form-control form-control-sm" id="ws_favicon_url" data-ws-field="favicon_url" maxlength="500">
+                                </div>
+                                <div class="col-sm-6 col-md-4" data-ws-field-wrap="primary_color">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_primary_color">Primærfarge</label>
+                                    <div class="ws-color-input">
+                                        <input type="color" class="form-control form-control-color form-control-sm" data-ws-color-picker="primary_color" value="#3366CC">
+                                        <input type="text" class="form-control form-control-sm" id="ws_primary_color" data-ws-field="primary_color" maxlength="7">
+                                    </div>
+                                </div>
+                                <div class="col-sm-6 col-md-4" data-ws-field-wrap="secondary_color">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_secondary_color">Sekundærfarge</label>
+                                    <div class="ws-color-input">
+                                        <input type="color" class="form-control form-control-color form-control-sm" data-ws-color-picker="secondary_color" value="#666666">
+                                        <input type="text" class="form-control form-control-sm" id="ws_secondary_color" data-ws-field="secondary_color" maxlength="7">
+                                    </div>
+                                </div>
+                                <div class="col-sm-6 col-md-4" data-ws-field-wrap="accent_color">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_accent_color">Aksentfarge</label>
+                                    <div class="ws-color-input">
+                                        <input type="color" class="form-control form-control-color form-control-sm" data-ws-color-picker="accent_color" value="#28635C">
+                                        <input type="text" class="form-control form-control-sm" id="ws_accent_color" data-ws-field="accent_color" maxlength="7">
+                                    </div>
+                                </div>
+                                <div class="col-sm-6 col-md-4" data-ws-field-wrap="body_bg_color">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_body_bg_color">Sidebakgrunn</label>
+                                    <div class="ws-color-input">
+                                        <input type="color" class="form-control form-control-color form-control-sm" data-ws-color-picker="body_bg_color" value="#FFFFFF">
+                                        <input type="text" class="form-control form-control-sm" id="ws_body_bg_color" data-ws-field="body_bg_color" maxlength="7">
+                                    </div>
+                                </div>
+                                <div class="col-sm-6 col-md-4" data-ws-field-wrap="text_color">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_text_color">Tekstfarge</label>
+                                    <div class="ws-color-input">
+                                        <input type="color" class="form-control form-control-color form-control-sm" data-ws-color-picker="text_color" value="#293C40">
+                                        <input type="text" class="form-control form-control-sm" id="ws_text_color" data-ws-field="text_color" maxlength="7">
+                                    </div>
+                                </div>
+                                <div class="col-12 d-flex flex-wrap gap-4 pt-1">
+                                    <div class="form-check form-switch" data-ws-field-wrap="show_logo">
+                                        <input class="form-check-input" type="checkbox" id="ws_show_logo" data-ws-field="show_logo">
+                                        <label class="form-check-label small" for="ws_show_logo">Vis logo</label>
+                                    </div>
+                                    <div class="form-check form-switch" data-ws-field-wrap="show_contact_info">
+                                        <input class="form-check-input" type="checkbox" id="ws_show_contact_info" data-ws-field="show_contact_info">
+                                        <label class="form-check-label small" for="ws_show_contact_info">Vis kontaktinformasjon</label>
+                                    </div>
                                 </div>
                             </div>
                         </div>
-                        <div id="websitePreviewImageNote" class="small text-muted mb-3" hidden>
-                            <i class="bi bi-image me-1"></i>Bedriften har konfigurert et header-bakgrunnsbilde; med delvis alpha kan bildet fortsatt vises som et eget lag.
-                        </div>
 
-                        <!-- Compact 3-column controls -->
-                        <div class="ws-controls-row mb-3">
-                            <div class="ws-control-card">
-                                <div class="ws-control-head">
-                                    <label>Plassering (<code>navigation_style</code>)</label>
+                        <!-- 3. Hero & Forside -->
+                        <div class="ws-section" data-ws-panel="hero" hidden>
+                            <div class="row g-3">
+                                <div class="col-12" data-ws-field-wrap="hero_enabled">
+                                    <div class="form-check form-switch">
+                                        <input class="form-check-input" type="checkbox" id="ws_hero_enabled" data-ws-field="hero_enabled">
+                                        <label class="form-check-label small fw-semibold" for="ws_hero_enabled">Vis hero-seksjon på forsiden</label>
+                                    </div>
                                 </div>
-                                <div class="btn-group btn-group-sm w-100" role="group" aria-label="Navigasjonsplassering">
-                                    <input type="radio" class="btn-check" name="website_navigation_style" id="wsPlacementTop" value="top" checked>
-                                    <label class="btn btn-outline-secondary" for="wsPlacementTop">Topp</label>
-                                    <input type="radio" class="btn-check" name="website_navigation_style" id="wsPlacementHeader" value="header">
-                                    <label class="btn btn-outline-secondary" for="wsPlacementHeader">I header</label>
-                                    <input type="radio" class="btn-check" name="website_navigation_style" id="wsPlacementSide" value="side">
-                                    <label class="btn btn-outline-secondary" for="wsPlacementSide">Side</label>
+                                <div class="col-md-6" data-ws-field-wrap="hero_title">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_hero_title">Hero-tittel</label>
+                                    <input type="text" class="form-control form-control-sm" id="ws_hero_title" data-ws-field="hero_title" maxlength="255">
                                 </div>
-                                <div id="websitePlacementNote" class="small text-muted mt-2" hidden>
-                                    Ved <code>header</code> brukes den laveste verdien av <code>header_bg_alpha</code> og <code>nav_bg_alpha</code>.
+                                <div class="col-md-6" data-ws-field-wrap="hero_image_url">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_hero_image_url">Hero-bilde (URL)</label>
+                                    <input type="text" class="form-control form-control-sm" id="ws_hero_image_url" data-ws-field="hero_image_url" maxlength="500">
                                 </div>
-                            </div>
-
-                            <div class="ws-control-card">
-                                <div class="ws-control-head">
-                                    <label for="websiteHeaderAlphaSlider">Header-bakgrunn (<code>header_bg_alpha</code>)</label>
-                                    <span class="ws-alpha-pct" id="websiteHeaderAlphaPct">100%</span>
+                                <div class="col-12" data-ws-field-wrap="hero_description">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_hero_description">Hero-beskrivelse</label>
+                                    <textarea class="form-control form-control-sm" id="ws_hero_description" data-ws-field="hero_description" rows="3"></textarea>
                                 </div>
-                                <div class="ws-alpha-inputs">
-                                    <input type="range" id="websiteHeaderAlphaSlider" min="0" max="1" step="0.05" value="1">
-                                    <input type="number" class="form-control form-control-sm" id="websiteHeaderAlphaNumber" min="0" max="1" step="0.05" value="1.00" aria-label="header_bg_alpha verdi">
+                                <div class="col-md-6" data-ws-field-wrap="hero_button_text">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_hero_button_text">Knappetekst</label>
+                                    <input type="text" class="form-control form-control-sm" id="ws_hero_button_text" data-ws-field="hero_button_text" maxlength="100">
                                 </div>
-                                <div class="ws-alpha-presets">
-                                    <button type="button" class="btn btn-outline-secondary btn-sm" data-alpha-target="header" data-alpha-preset="0">0 (skjult)</button>
-                                    <button type="button" class="btn btn-outline-secondary btn-sm" data-alpha-target="header" data-alpha-preset="0.5">0.5</button>
-                                    <button type="button" class="btn btn-outline-secondary btn-sm" data-alpha-target="header" data-alpha-preset="1">1 (heldekkende)</button>
-                                </div>
-                            </div>
-
-                            <div class="ws-control-card">
-                                <div class="ws-control-head">
-                                    <label for="websiteNavAlphaSlider">Navigasjonsbakgrunn (<code>nav_bg_alpha</code>)</label>
-                                    <span class="ws-alpha-pct" id="websiteNavAlphaPct">100%</span>
-                                </div>
-                                <div class="ws-alpha-inputs">
-                                    <input type="range" id="websiteNavAlphaSlider" min="0" max="1" step="0.05" value="1">
-                                    <input type="number" class="form-control form-control-sm" id="websiteNavAlphaNumber" min="0" max="1" step="0.05" value="1.00" aria-label="nav_bg_alpha verdi">
-                                </div>
-                                <div class="ws-alpha-presets">
-                                    <button type="button" class="btn btn-outline-secondary btn-sm" data-alpha-target="nav" data-alpha-preset="0">0 (skjult)</button>
-                                    <button type="button" class="btn btn-outline-secondary btn-sm" data-alpha-target="nav" data-alpha-preset="0.5">0.5</button>
-                                    <button type="button" class="btn btn-outline-secondary btn-sm" data-alpha-target="nav" data-alpha-preset="1">1 (heldekkende)</button>
+                                <div class="col-md-6" data-ws-field-wrap="hero_button_url">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_hero_button_url">Knappelenke (URL)</label>
+                                    <input type="text" class="form-control form-control-sm" id="ws_hero_button_url" data-ws-field="hero_button_url" maxlength="500">
                                 </div>
                             </div>
                         </div>
 
-                        <!-- 13 nav_style variants -->
-                        <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-2">
-                            <h4 class="h6 mb-0">Navigasjonsstil (<code>nav_style</code>)</h4>
-                            <span class="small text-muted">13 varianter — stilspesifikke bakgrunner og blur følger alpha-verdien</span>
+                        <!-- 4. Kontakt & Footer -->
+                        <div class="ws-section" data-ws-panel="contact" hidden>
+                            <div class="row g-3">
+                                <div class="col-md-4" data-ws-field-wrap="contact_email">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_contact_email">Kontakt-e-post</label>
+                                    <input type="email" class="form-control form-control-sm" id="ws_contact_email" data-ws-field="contact_email" maxlength="255">
+                                </div>
+                                <div class="col-md-4" data-ws-field-wrap="contact_phone">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_contact_phone">Telefon</label>
+                                    <input type="text" class="form-control form-control-sm" id="ws_contact_phone" data-ws-field="contact_phone" maxlength="50">
+                                </div>
+                                <div class="col-md-4" data-ws-field-wrap="footer_layout">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_footer_layout">Footer-layout</label>
+                                    <select class="form-select form-select-sm" id="ws_footer_layout" data-ws-field="footer_layout">
+                                        <option value="standard">Standard</option>
+                                        <option value="minimal">Minimal</option>
+                                        <option value="extended">Utvidet</option>
+                                    </select>
+                                </div>
+                                <div class="col-md-6" data-ws-field-wrap="contact_address">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_contact_address">Adresse</label>
+                                    <textarea class="form-control form-control-sm" id="ws_contact_address" data-ws-field="contact_address" rows="2"></textarea>
+                                </div>
+                                <div class="col-md-6" data-ws-field-wrap="footer_text">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_footer_text">Footer-tekst</label>
+                                    <textarea class="form-control form-control-sm" id="ws_footer_text" data-ws-field="footer_text" rows="2"></textarea>
+                                </div>
+                                <div class="col-md-6" data-ws-field-wrap="social_media_links">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_social_media_links">Sosiale medier (JSON / lenker)</label>
+                                    <textarea class="form-control form-control-sm font-monospace" id="ws_social_media_links" data-ws-field="social_media_links" rows="3"></textarea>
+                                </div>
+                                <div class="col-md-6" data-ws-field-wrap="footer_links">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_footer_links">Footer-lenker (JSON)</label>
+                                    <textarea class="form-control form-control-sm font-monospace" id="ws_footer_links" data-ws-field="footer_links" rows="3"></textarea>
+                                </div>
+                            </div>
                         </div>
-                        <div class="ws-style-grid" id="websiteNavStyleGrid" role="radiogroup" aria-label="Velg navigasjonsstil"></div>
+
+                        <!-- 5. Status & Avansert -->
+                        <div class="ws-section" data-ws-panel="advanced" hidden>
+                            <div class="row g-3">
+                                <div class="col-12 d-flex flex-wrap gap-4">
+                                    <div class="form-check form-switch" data-ws-field-wrap="is_active">
+                                        <input class="form-check-input" type="checkbox" id="ws_is_active" data-ws-field="is_active">
+                                        <label class="form-check-label small fw-semibold" for="ws_is_active">Nettsted aktivt</label>
+                                    </div>
+                                    <div class="form-check form-switch" data-ws-field-wrap="maintenance_mode">
+                                        <input class="form-check-input" type="checkbox" id="ws_maintenance_mode" data-ws-field="maintenance_mode">
+                                        <label class="form-check-label small fw-semibold" for="ws_maintenance_mode">Vedlikeholdsmodus</label>
+                                    </div>
+                                </div>
+                                <div class="col-md-6" data-ws-field-wrap="google_analytics_id">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_google_analytics_id">Google Analytics ID</label>
+                                    <input type="text" class="form-control form-control-sm" id="ws_google_analytics_id" data-ws-field="google_analytics_id" placeholder="G-XXXXXXXXXX" maxlength="100">
+                                </div>
+                                <div class="col-md-6" data-ws-field-wrap="maintenance_message">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_maintenance_message">Vedlikeholdsmelding</label>
+                                    <textarea class="form-control form-control-sm" id="ws_maintenance_message" data-ws-field="maintenance_message" rows="2"></textarea>
+                                </div>
+                                <div class="col-md-6" data-ws-field-wrap="custom_css">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_custom_css">Egendefinert CSS</label>
+                                    <textarea class="form-control form-control-sm font-monospace" id="ws_custom_css" data-ws-field="custom_css" rows="4"></textarea>
+                                </div>
+                                <div class="col-md-6" data-ws-field-wrap="custom_js">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_custom_js">Egendefinert JS</label>
+                                    <textarea class="form-control form-control-sm font-monospace" id="ws_custom_js" data-ws-field="custom_js" rows="4"></textarea>
+                                </div>
+                            </div>
+                            <div id="websiteExtraFieldsWrap" class="mt-3 pt-3 border-top" hidden>
+                                <h4 class="h6 mb-2">Øvrige website-felter i databasen</h4>
+                                <div class="row g-2" id="websiteExtraFieldsGrid"></div>
+                            </div>
+                        </div>
                     </form>
                 </section>
             </div>
