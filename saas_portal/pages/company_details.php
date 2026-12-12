@@ -118,7 +118,7 @@ if (!$company) {
             margin: 0.5rem 0;
         }
     </style>
-    <link href="/saas_portal/assets/portal-workspace.css" rel="stylesheet">
+    <link href="/saas_portal/assets/portal-workspace.css?v=<?= @filemtime(__DIR__ . '/../assets/portal-workspace.css') ?: 1 ?>" rel="stylesheet">
 </head>
 <body>
     <nav class="navbar navbar-expand-lg navbar-dark">
@@ -996,13 +996,9 @@ if (!$company) {
                                         <input type="text" class="form-control form-control-sm" id="ws_nav_bg_color" data-ws-field="nav_bg_color" placeholder="#F8FAF8" maxlength="7">
                                     </div>
                                 </div>
-                                <div class="col-12" data-ws-field-wrap="header_bg_image">
+                                <div class="col-12" data-ws-field-wrap="header_bg_image" hidden>
                                     <label class="form-label small fw-semibold mb-1" for="ws_header_bg_image">Header-bakgrunnsbilde (URL)</label>
                                     <input type="text" class="form-control form-control-sm" id="ws_header_bg_image" data-ws-field="header_bg_image" placeholder="https://… eller /uploads/…">
-                                </div>
-                                <div class="col-12" data-ws-field-wrap="header_background_image">
-                                    <label class="form-label small fw-semibold mb-1" for="ws_header_background_image">Header-bakgrunnsbilde (URL)</label>
-                                    <input type="text" class="form-control form-control-sm" id="ws_header_background_image" data-ws-field="header_background_image" placeholder="https://… eller /uploads/…">
                                 </div>
                             </div>
 
@@ -1937,7 +1933,7 @@ if (!$company) {
     <script src="/saas_portal/assets/subscription-catalog.js"></script>
     <script src="/saas_portal/assets/company-billing.js"></script>
     <script src="/saas_portal/assets/company-data-cleanup.js"></script>
-    <script src="/saas_portal/assets/company-website.js"></script>
+    <script src="/saas_portal/assets/company-website.js?v=<?= @filemtime(__DIR__ . '/../assets/company-website.js') ?: 1 ?>"></script>
     <script src="/saas_portal/assets/brreg-staff-import.js"></script>
 </body>
 </html>

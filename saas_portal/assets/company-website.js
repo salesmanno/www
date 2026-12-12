@@ -336,6 +336,13 @@
         }
     }
 
+    function resolveFieldKey(name) {
+        if (name === 'header_bg_image' && !state.availableFields.has('header_bg_image') && state.availableFields.has('header_background_image')) {
+            return 'header_background_image';
+        }
+        return name;
+    }
+
     function render() {
         const d = state.draft;
         const eff = effectiveAlphas(d);
@@ -383,12 +390,12 @@
 
         // Show/hide optional curated fields based on active DB columns
         el.fieldWraps.forEach((wrap) => {
-            const name = wrap.dataset.wsFieldWrap;
-            wrap.hidden = state.loaded && !state.availableFields.has(name);
+            const name = resolveFieldKey(wrap.dataset.wsFieldWrap);
+            wrap.hidden = state.loaded ? !state.availableFields.has(name) : wrap.dataset.wsFieldWrap === 'header_bg_image';
         });
 
         el.fieldInputs.forEach((input) => {
-            const name = input.dataset.wsField;
+            const name = resolveFieldKey(input.dataset.wsField);
             if (!state.availableFields.has(name)) return;
             input.disabled = state.saving;
             if (input.type === 'checkbox') {
@@ -559,9 +566,9 @@
 
     // Curated field bindings
     el.fieldInputs.forEach((input) => {
-        const name = input.dataset.wsField;
         const eventType = input.type === 'checkbox' || input.tagName === 'SELECT' ? 'change' : 'input';
         input.addEventListener(eventType, () => {
+            const name = resolveFieldKey(input.dataset.wsField);
             state.draft[name] = input.type === 'checkbox' ? (input.checked ? 1 : 0) : input.value;
             renderDirtyState();
             if (['site_title', 'primary_color', 'header_bg_color', 'nav_bg_color', 'header_bg_image', 'header_background_image'].includes(name)) {
