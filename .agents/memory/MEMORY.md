@@ -13,3 +13,4 @@
 - [Offentlig posisjonering](public-pricing-policy.md) — behold landingsdesignet uten priser; fremhev norsk startup, påvirkningsmulighet og tidlig adopsjon.
 - [Portal i søkemotorer](portal-search-policy.md) — SaaS-portalen skal ikke vises i Google; den offentlige landingssiden skal fortsatt kunne indekseres.
 - [Samlet nettstedskart](public-sitemap-policy.md) — ett cross-site-kart for hovedside, firmasubdomener og tilbud; ikke ett kart per firma.
+- [Website-fane i SaaS-portalen](website-tab-scope.md) — 16 ubrukte tenant_website_general-kolonner er eksplisitt utelatt; nav_style er én dropdown og alpha bruker ikke blur.

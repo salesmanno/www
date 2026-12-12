@@ -4,18 +4,15 @@ declare(strict_types=1);
 class PortalWebsiteSchemaException extends RuntimeException {}
 
 /**
- * Manages company website presentation & operational settings in tenant_website_general.
- * Matches the documented public website settings specification and keeps SEO / system audit columns protected.
+ * Manages active company website settings in tenant_website_general.
+ * Excludes SEO/system columns and unused legacy columns explicitly disallowed in the portal editor.
  */
 final class PortalCompanyWebsiteService
 {
-    public const HEADER_LAYOUTS = ['standard', 'centered', 'minimal'];
     public const LOGO_POSITIONS = ['left', 'center', 'right'];
     public const NAVIGATION_STYLES = ['top', 'header', 'side'];
     public const NAV_POSITIONS = ['left', 'center', 'right', 'header left', 'header center', 'header right'];
     public const CHROME_MODES = ['static', 'dynamic'];
-    public const FOOTER_LAYOUTS = ['standard', 'centered', 'minimal'];
-    public const BUTTON_STYLES = ['rounded', 'square', 'pill'];
 
     public const SOCIALS_POSITIONS = [
         'footer',
@@ -53,8 +50,9 @@ final class PortalCompanyWebsiteService
         'nav_style',
     ];
 
-    /** Columns managed elsewhere (SEO tab) or owned by the system; never writable here. */
-    private const PROTECTED_COLUMNS = [
+    /** Columns managed elsewhere (SEO tab), owned by the system, or explicitly unused and excluded from Website UI/API. */
+    private const EXCLUDED_COLUMNS = [
+        // System & SEO
         'id',
         'company_id',
         'created_at',
@@ -65,64 +63,65 @@ final class PortalCompanyWebsiteService
         'seo_description',
         'seo_keywords',
         'canonical_url',
+        'is_published',
+        'is_enabled',
+        // Explicitly unused columns — must never appear in Website tab
+        'hero_description',
+        'hero_image_url',
+        'hero_button_text',
+        'hero_button_url',
+        'contact_email',
+        'contact_phone',
+        'contact_address',
+        'footer_text',
+        'button_style',
+        'primary_color',
+        'secondary_color',
+        'header_layout',
+        'footer_layout',
+        'favicon_url',
+        'logo_url',
+        'border_radius',
     ];
 
     /**
-     * Exact documented fields in tenant_website_general.
-     * Types: text | textarea | url | https_url | email | color | css_length | alpha | choice | bool | ga_id | social_links
+     * Active documented fields in tenant_website_general.
+     * Types: text | textarea | https_url | color | css_length | alpha | choice | bool | ga_id | social_links
      */
     private const CURATED_FIELDS = [
-        // 1. Identitet og merkevare
-        'site_title' => ['type' => 'text', 'max' => 255, 'default' => ''],
-        'site_description' => ['type' => 'textarea', 'max' => 10000, 'default' => ''],
-        'logo_url' => ['type' => 'url', 'max' => 500, 'default' => ''],
-        'favicon_url' => ['type' => 'url', 'max' => 500, 'default' => ''],
-        'header_layout' => ['type' => 'choice', 'choices' => self::HEADER_LAYOUTS, 'default' => 'standard'],
-        'logo_position' => ['type' => 'choice', 'choices' => self::LOGO_POSITIONS, 'aliases' => ['centered' => 'center'], 'default' => 'left'],
-        'logo_height' => ['type' => 'css_length', 'max' => 32, 'default' => ''],
-        'company_header_font_size' => ['type' => 'css_length', 'max' => 32, 'default' => ''],
-        'font_family' => ['type' => 'text', 'max' => 150, 'default' => ''],
-
-        // 2. Toppfelt, navigasjon og bunnfelt
+        // 1. Toppfelt, navigasjon og bunnfelt
         'navigation_style' => ['type' => 'choice', 'choices' => self::NAVIGATION_STYLES, 'default' => 'top'],
         'nav_position' => ['type' => 'choice', 'choices' => self::NAV_POSITIONS, 'aliases' => ['centered' => 'center', 'header centered' => 'header center'], 'default' => 'center'],
         'nav_style' => ['type' => 'choice', 'choices' => self::NAV_STYLES, 'default' => 'line'],
         'header_height' => ['type' => 'css_length', 'max' => 32, 'default' => ''],
         'header_mode' => ['type' => 'choice', 'choices' => self::CHROME_MODES, 'default' => 'dynamic'],
         'footer_mode' => ['type' => 'choice', 'choices' => self::CHROME_MODES, 'default' => 'dynamic'],
-        'footer_layout' => ['type' => 'choice', 'choices' => self::FOOTER_LAYOUTS, 'default' => 'standard'],
         'socials_position' => ['type' => 'choice', 'choices' => self::SOCIALS_POSITIONS, 'aliases' => ['centered' => 'center'], 'default' => 'footer'],
         'header_bg_alpha' => ['type' => 'alpha', 'default' => 1.0],
         'nav_bg_alpha' => ['type' => 'alpha', 'default' => 1.0],
 
-        // 3. Farger og dimensjoner
+        // 2. Merkevare og typografi
+        'site_title' => ['type' => 'text', 'max' => 255, 'default' => ''],
+        'site_description' => ['type' => 'textarea', 'max' => 10000, 'default' => ''],
+        'logo_position' => ['type' => 'choice', 'choices' => self::LOGO_POSITIONS, 'aliases' => ['centered' => 'center'], 'default' => 'left'],
+        'logo_height' => ['type' => 'css_length', 'max' => 32, 'default' => ''],
+        'company_header_font_size' => ['type' => 'css_length', 'max' => 32, 'default' => ''],
+        'font_family' => ['type' => 'text', 'max' => 150, 'default' => ''],
+
+        // 3. Farger, avstand og bakgrunn
         'header_bg_color' => ['type' => 'color', 'default' => '#FFFFFF'],
         'body_bg_color' => ['type' => 'color', 'default' => '#FFFFFF'],
-        'primary_color' => ['type' => 'color', 'default' => '#3366CC'],
-        'secondary_color' => ['type' => 'color', 'default' => '#666666'],
         'header_text_color' => ['type' => 'color', 'default' => '#111827'],
         'hero_text_color' => ['type' => 'color', 'default' => '#111827'],
         'reservation_form_bg_color' => ['type' => 'color', 'default' => '#FFFFFF'],
-        'border_radius' => ['type' => 'css_length', 'max' => 32, 'default' => ''],
         'spacing_unit' => ['type' => 'css_length', 'max' => 32, 'default' => ''],
-        'button_style' => ['type' => 'choice', 'choices' => self::BUTTON_STYLES, 'default' => 'rounded'],
         'backdrop_image_url' => ['type' => 'https_url', 'max' => 500, 'default' => ''],
 
-        // 4. Startinnhold og kontakt
+        // 4. Innhold, lenker og drift
         'hero_enabled' => ['type' => 'bool', 'default' => 1],
         'hero_title' => ['type' => 'text', 'max' => 255, 'default' => ''],
-        'hero_description' => ['type' => 'textarea', 'max' => 10000, 'default' => ''],
-        'hero_image_url' => ['type' => 'url', 'max' => 500, 'default' => ''],
-        'hero_button_text' => ['type' => 'text', 'max' => 100, 'default' => ''],
-        'hero_button_url' => ['type' => 'url', 'max' => 500, 'default' => ''],
-        'contact_email' => ['type' => 'email', 'max' => 255, 'default' => ''],
-        'contact_phone' => ['type' => 'text', 'max' => 50, 'default' => ''],
-        'contact_address' => ['type' => 'textarea', 'max' => 2000, 'default' => ''],
         'social_media_links' => ['type' => 'social_links', 'max' => 10000, 'default' => ''],
-        'footer_text' => ['type' => 'textarea', 'max' => 10000, 'default' => ''],
         'footer_links' => ['type' => 'textarea', 'max' => 10000, 'default' => ''],
-
-        // 5. Startside, drift og analyse
         'homepage_module' => ['type' => 'text', 'max' => 100, 'default' => ''],
         'is_active' => ['type' => 'bool', 'default' => 1],
         'maintenance_mode' => ['type' => 'bool', 'default' => 0],
@@ -218,10 +217,7 @@ final class PortalCompanyWebsiteService
         return $row;
     }
 
-    /**
-     * Normalizes alpha to 0.00–1.00.
-     * Supports decimal 0–1 as well as percentage strings/numbers (>1 up to 100, e.g. "50%" or 50 -> 0.50).
-     */
+    /** Normalizes alpha to 0.00–1.00; accepts decimal 0–1 or percent (>1 up to 100, or "50%"). */
     public static function normalizeAlpha(mixed $value, string $fieldLabel): float
     {
         if (is_bool($value)) {
@@ -331,24 +327,8 @@ final class PortalCompanyWebsiteService
             if ($trimmed === '') {
                 return '';
             }
-            if (!preg_match('#^https://[^\s<>"\']+$#iD', $trimmed) || !filter_var($trimmed, FILTER_VALIDATE_URL)) {
+            if (!preg_match('~^https://[^\s<>"\']+$~iD', $trimmed) || !filter_var($trimmed, FILTER_VALIDATE_URL)) {
                 throw new InvalidArgumentException("{$field} må være en gyldig HTTPS-adresse (https://...).");
-            }
-            return $trimmed;
-        }
-        if ($type === 'url') {
-            if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || mb_strlen($value, 'UTF-8') > $spec['max']) {
-                throw new InvalidArgumentException("Ugyldig eller for lang adresse for {$field}.");
-            }
-            $trimmed = trim($value);
-            if ($trimmed === '') {
-                return '';
-            }
-            if (preg_match('/^\s*(?:javascript|data|vbscript):/i', $trimmed)) {
-                throw new InvalidArgumentException("Ugyldig adresseformat for {$field}.");
-            }
-            if (!preg_match('~^(?:https?://|/|#)[^\s<>"\']*$~iD', $trimmed)) {
-                throw new InvalidArgumentException("{$field} må være en HTTP(S)-URL, lokal sti (/...) eller anker (#...).");
             }
             return $trimmed;
         }
@@ -362,7 +342,7 @@ final class PortalCompanyWebsiteService
             }
             $parts = array_filter(array_map('trim', explode(',', $trimmed)), static fn(string $p): bool => $p !== '');
             foreach ($parts as $part) {
-                if (!preg_match('#^https?://[^\s<>"\']+$#iD', $part) || !filter_var($part, FILTER_VALIDATE_URL)) {
+                if (!preg_match('~^https?://[^\s<>"\']+$~iD', $part) || !filter_var($part, FILTER_VALIDATE_URL)) {
                     throw new InvalidArgumentException('Sosiale medier må være en kommadelt liste med gyldige HTTP(S)-lenker.');
                 }
             }
@@ -381,63 +361,11 @@ final class PortalCompanyWebsiteService
             }
             return $trimmed;
         }
-        if ($type === 'email') {
-            if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || mb_strlen($value, 'UTF-8') > $spec['max']) {
-                throw new InvalidArgumentException("Ugyldig eller for lang verdi for {$field}.");
-            }
-            $trimmed = trim($value);
-            if ($trimmed !== '' && !filter_var($trimmed, FILTER_VALIDATE_EMAIL)) {
-                throw new InvalidArgumentException('Ugyldig kontakt-e-post.');
-            }
-            return $trimmed;
-        }
         // text / textarea
         if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || mb_strlen($value, 'UTF-8') > $spec['max']) {
             throw new InvalidArgumentException("Ugyldig eller for lang verdi for {$field}.");
         }
         return $type === 'text' ? trim($value) : $value;
-    }
-
-    private static function validateExtraColumnValue(string $field, mixed $value, array $colMeta): mixed
-    {
-        $sqlType = $colMeta['type'];
-        if ($value === null || $value === '') {
-            if (preg_match('/\b(int|decimal|float|double|real|numeric)\b/', $sqlType)) {
-                return $colMeta['nullable'] ? null : 0;
-            }
-            return '';
-        }
-        if (str_contains($sqlType, 'tinyint(1)') || str_contains($sqlType, 'bool')) {
-            $parsed = filter_var($value, FILTER_VALIDATE_BOOLEAN, FILTER_NULL_ON_FAILURE);
-            if ($parsed === null) {
-                throw new InvalidArgumentException("Ugyldig av/på-verdi for {$field}.");
-            }
-            return $parsed ? 1 : 0;
-        }
-        if (preg_match('/\b(decimal|float|double|real|numeric)\b/', $sqlType)) {
-            if (is_bool($value) || !is_numeric($value)) {
-                throw new InvalidArgumentException("Ugyldig tallverdi for {$field}.");
-            }
-            $num = (float)$value;
-            if (!is_finite($num)) {
-                throw new InvalidArgumentException("Ugyldig tallverdi for {$field}.");
-            }
-            return $num;
-        }
-        if (preg_match('/\bint\b/', $sqlType)) {
-            if (is_bool($value) || filter_var($value, FILTER_VALIDATE_INT) === false) {
-                throw new InvalidArgumentException("Ugyldig heltall for {$field}.");
-            }
-            return (int)$value;
-        }
-        if (!is_string($value) && !is_numeric($value)) {
-            throw new InvalidArgumentException("Ugyldig tekstverdi for {$field}.");
-        }
-        $str = (string)$value;
-        if (!mb_check_encoding($str, 'UTF-8') || mb_strlen($str, 'UTF-8') > 20000) {
-            throw new InvalidArgumentException("Ugyldig eller for lang verdi for {$field}.");
-        }
-        return $str;
     }
 
     public function get(string $companyId): array
@@ -452,16 +380,7 @@ final class PortalCompanyWebsiteService
         $availableCurated = array_values(array_intersect(array_keys(self::CURATED_FIELDS), $columns));
         $missingCore = array_values(array_diff(self::CORE_HEADER_FIELDS, $columns));
 
-        $extraColumnNames = array_values(array_filter(
-            $columns,
-            static fn(string $c): bool =>
-                !in_array($c, self::PROTECTED_COLUMNS, true) &&
-                !array_key_exists($c, self::CURATED_FIELDS) &&
-                $c !== 'is_published' &&
-                $c !== 'is_enabled'
-        ));
-
-        $selectCols = array_values(array_unique(array_merge(['company_id'], $availableCurated, $extraColumnNames)));
+        $selectCols = array_values(array_unique(array_merge(['company_id'], $availableCurated)));
         $quoted = implode(', ', array_map(static fn(string $c): string => "`{$c}`", $selectCols));
         $stmt = $this->db->prepare("SELECT {$quoted} FROM tenant_website_general WHERE company_id = ? LIMIT 1");
         $stmt->execute([$companyId]);
@@ -499,43 +418,18 @@ final class PortalCompanyWebsiteService
         $settings['effective_header_bg_alpha'] = $effective['effective_header_bg_alpha'];
         $settings['effective_nav_bg_alpha'] = $effective['effective_nav_bg_alpha'];
 
-        $extraFields = [];
-        foreach ($extraColumnNames as $colName) {
-            $sqlType = $meta[$colName]['type'];
-            $inputKind = 'text';
-            if (str_contains($sqlType, 'tinyint(1)') || str_contains($sqlType, 'bool')) {
-                $inputKind = 'bool';
-            } elseif (preg_match('/\b(int|decimal|float|double|real|numeric)\b/', $sqlType)) {
-                $inputKind = 'number';
-            } elseif (str_contains($sqlType, 'text') || str_contains($sqlType, 'json')) {
-                $inputKind = 'textarea';
-            }
-            $extraFields[] = [
-                'name' => $colName,
-                'kind' => $inputKind,
-                'value' => array_key_exists($colName, $row) && $row[$colName] !== null ? (string)$row[$colName] : '',
-            ];
-        }
-
-        $backdropUrl = trim((string)($settings['backdrop_image_url'] ?? ''));
-
         return [
             'settings' => $settings,
-            'extra_fields' => $extraFields,
             'preview' => [
                 'company_name' => (string)($company['name'] ?? ''),
                 'site_title' => trim((string)($settings['site_title'] ?? '')) !== ''
                     ? (string)$settings['site_title']
                     : (string)($company['name'] ?? ''),
                 'subdomain' => (string)($company['subdomain'] ?? ''),
-                'logo_url' => trim((string)($settings['logo_url'] ?? '')) !== ''
-                    ? (string)$settings['logo_url']
-                    : (string)($company['logo_url'] ?? ''),
-                'primary_color' => (string)($settings['primary_color'] ?? '#28635C'),
                 'header_bg_color' => (string)($settings['header_bg_color'] ?? '#FFFFFF'),
                 'header_text_color' => (string)($settings['header_text_color'] ?? '#111827'),
                 'body_bg_color' => (string)($settings['body_bg_color'] ?? '#FFFFFF'),
-                'backdrop_image_url' => $backdropUrl,
+                'backdrop_image_url' => trim((string)($settings['backdrop_image_url'] ?? '')),
             ],
             'schema' => [
                 'available_fields' => $availableCurated,
@@ -554,9 +448,7 @@ final class PortalCompanyWebsiteService
         $columns = array_keys($meta);
 
         $rawFields = is_array($input['settings'] ?? null) ? $input['settings'] : $input;
-        $rawExtra = is_array($input['extra_fields'] ?? null) ? $input['extra_fields'] : [];
-
-        $ignoreKeys = ['company_id', 'csrf_token', 'settings', 'extra_fields'];
+        $ignoreKeys = ['company_id', 'csrf_token', 'settings'];
         $updates = [];
         $missingRequested = [];
 
@@ -564,35 +456,18 @@ final class PortalCompanyWebsiteService
             if (!is_string($key) || in_array($key, $ignoreKeys, true)) {
                 continue;
             }
-            if (in_array($key, self::PROTECTED_COLUMNS, true)) {
-                throw new InvalidArgumentException("Feltet {$key} kan ikke endres fra Website-fanen.");
+            if (in_array($key, self::EXCLUDED_COLUMNS, true)) {
+                throw new InvalidArgumentException("Feltet {$key} er ikke tillatt i Website-fanen.");
             }
-            if (array_key_exists($key, self::CURATED_FIELDS)) {
-                $validated = self::validateCuratedValue($key, $value, self::CURATED_FIELDS[$key]);
-                if (!in_array($key, $columns, true)) {
-                    $missingRequested[] = $key;
-                    continue;
-                }
-                $updates[$key] = $validated;
-            } elseif (in_array($key, $columns, true)) {
-                $updates[$key] = self::validateExtraColumnValue($key, $value, $meta[$key]);
-            } else {
+            if (!array_key_exists($key, self::CURATED_FIELDS)) {
                 throw new InvalidArgumentException("Ukjent website-felt: {$key}.");
             }
-        }
-
-        foreach ($rawExtra as $key => $value) {
-            if (!is_string($key) || $key === '') {
-                continue;
-            }
-            if (in_array($key, self::PROTECTED_COLUMNS, true)) {
-                throw new InvalidArgumentException("Feltet {$key} kan ikke endres fra Website-fanen.");
-            }
+            $validated = self::validateCuratedValue($key, $value, self::CURATED_FIELDS[$key]);
             if (!in_array($key, $columns, true)) {
                 $missingRequested[] = $key;
                 continue;
             }
-            $updates[$key] = self::validateExtraColumnValue($key, $value, $meta[$key]);
+            $updates[$key] = $validated;
         }
 
         if ($missingRequested !== []) {

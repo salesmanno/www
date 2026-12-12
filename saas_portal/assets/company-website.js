@@ -29,29 +29,21 @@
             navigation_style: 'top',
             nav_position: 'center',
             nav_style: 'line',
-            header_layout: 'standard',
             logo_position: 'left',
             header_mode: 'dynamic',
             footer_mode: 'dynamic',
-            footer_layout: 'standard',
             socials_position: 'footer',
             header_bg_alpha: 1,
             nav_bg_alpha: 1,
             header_bg_color: '#FFFFFF',
             body_bg_color: '#FFFFFF',
-            primary_color: '#28635C',
-            header_text_color: '#111827',
-            button_style: 'rounded'
+            header_text_color: '#111827'
         },
-        savedExtra: {},
-        draftExtra: {},
-        extraMeta: [],
         availableFields: new Set(CORE_FIELDS),
         missingCoreFields: [],
         preview: {
             company_name: '',
             site_title: '',
-            primary_color: '#28635C',
             header_bg_color: '#FFFFFF',
             header_text_color: '#111827',
             body_bg_color: '#FFFFFF',
@@ -92,9 +84,7 @@
         presetBtns: document.querySelectorAll('[data-alpha-preset]'),
         fieldWraps: document.querySelectorAll('[data-ws-field-wrap]'),
         fieldInputs: document.querySelectorAll('[data-ws-field]'),
-        colorPickers: document.querySelectorAll('[data-ws-color-picker]'),
-        extraWrap: document.getElementById('websiteExtraFieldsWrap'),
-        extraGrid: document.getElementById('websiteExtraFieldsGrid')
+        colorPickers: document.querySelectorAll('[data-ws-color-picker]')
     };
 
     if (!el.tab || !el.form) return;
@@ -141,18 +131,8 @@
         return changed;
     }
 
-    function getChangedExtra() {
-        const changed = {};
-        Object.keys(state.draftExtra).forEach((key) => {
-            if (String(state.draftExtra[key] ?? '') !== String(state.savedExtra[key] ?? '')) {
-                changed[key] = state.draftExtra[key];
-            }
-        });
-        return changed;
-    }
-
     function dirtyCount() {
-        return Object.keys(getChangedSettings()).length + Object.keys(getChangedExtra()).length;
+        return Object.keys(getChangedSettings()).length;
     }
 
     function setStatus(message, type) {
@@ -187,72 +167,9 @@
         });
     }
 
-    function buildExtraFields() {
-        el.extraGrid.replaceChildren();
-        if (!state.extraMeta.length) {
-            el.extraWrap.hidden = true;
-            return;
-        }
-        el.extraWrap.hidden = false;
-        state.extraMeta.forEach((field) => {
-            const col = document.createElement('div');
-            col.className = field.kind === 'textarea' ? 'col-12' : 'col-md-6';
-
-            const label = document.createElement('label');
-            label.className = 'form-label small fw-semibold mb-1';
-            label.htmlFor = 'ws_extra_' + field.name;
-            label.textContent = field.name;
-
-            if (field.kind === 'bool') {
-                const wrap = document.createElement('div');
-                wrap.className = 'form-check form-switch mt-1';
-                const input = document.createElement('input');
-                input.type = 'checkbox';
-                input.className = 'form-check-input';
-                input.id = 'ws_extra_' + field.name;
-                input.checked = state.draftExtra[field.name] === '1' || state.draftExtra[field.name] === 1;
-                input.disabled = state.saving;
-                input.addEventListener('change', () => {
-                    state.draftExtra[field.name] = input.checked ? '1' : '0';
-                    renderDirtyState();
-                });
-                label.className = 'form-check-label small';
-                wrap.append(input, label);
-                col.appendChild(wrap);
-            } else if (field.kind === 'textarea') {
-                const input = document.createElement('textarea');
-                input.className = 'form-control form-control-sm font-monospace';
-                input.rows = 2;
-                input.id = 'ws_extra_' + field.name;
-                input.value = state.draftExtra[field.name] ?? '';
-                input.disabled = state.saving;
-                input.addEventListener('input', () => {
-                    state.draftExtra[field.name] = input.value;
-                    renderDirtyState();
-                });
-                col.append(label, input);
-            } else {
-                const input = document.createElement('input');
-                input.type = field.kind === 'number' ? 'number' : 'text';
-                if (field.kind === 'number') input.step = 'any';
-                input.className = 'form-control form-control-sm';
-                input.id = 'ws_extra_' + field.name;
-                input.value = state.draftExtra[field.name] ?? '';
-                input.disabled = state.saving;
-                input.addEventListener('input', () => {
-                    state.draftExtra[field.name] = input.value;
-                    renderDirtyState();
-                });
-                col.append(label, input);
-            }
-            el.extraGrid.appendChild(col);
-        });
-    }
-
     function renderPreview() {
         const d = state.draft;
         const eff = effectiveAlphas(d);
-        const primaryColor = d.primary_color || state.preview.primary_color || '#28635C';
         const headerBgColor = d.header_bg_color || state.preview.header_bg_color || '#FFFFFF';
         const headerTextColor = d.header_text_color || state.preview.header_text_color || '#111827';
         const bodyBgColor = d.body_bg_color || state.preview.body_bg_color || '#FFFFFF';
@@ -263,13 +180,11 @@
         el.previewShell.dataset.placement = d.navigation_style || 'top';
         el.previewShell.dataset.navStyle = d.nav_style || 'line';
         el.previewShell.dataset.navPosition = navPos;
-        el.previewShell.style.setProperty('--ws-primary', primaryColor);
         el.previewShell.style.setProperty('--ws-header-text', headerTextColor);
         el.previewShell.style.setProperty('--ws-header-alpha', String(eff.header));
         el.previewShell.style.setProperty('--ws-nav-alpha', String(eff.nav));
         el.previewCanvas.style.backgroundColor = bodyBgColor;
 
-        // Alpha only affects background surfaces, never content opacity, and never applies blur
         el.previewHeader.style.backgroundColor = rgba(headerBgColor, eff.header, [255, 255, 255]);
         el.previewHeader.style.color = headerTextColor;
         el.previewHeader.style.borderBottomColor = `rgba(41, 60, 64, ${(eff.header * 0.14).toFixed(2)})`;
@@ -279,11 +194,9 @@
         } else if (d.nav_style === 'split_brutalist') {
             el.previewNav.style.backgroundColor = `rgba(24, 24, 27, ${eff.nav})`;
         } else {
-            // Documented: nav background defaults to white (--navbar-bg-color) modulated by nav_bg_alpha
             el.previewNav.style.backgroundColor = `rgba(255, 255, 255, ${eff.nav})`;
         }
 
-        // Social icons slot visibility
         const socialsPos = String(d.socials_position || 'footer');
         const showHeaderSocials = socialsPos.startsWith('header') || (d.navigation_style === 'top' && ['left', 'center', 'right'].includes(socialsPos));
         const showNavSocials = socialsPos.startsWith('nav') || (d.navigation_style !== 'top' && socialsPos !== 'footer');
@@ -406,17 +319,9 @@
             state.saved.nav_bg_alpha = clampAlpha(state.saved.nav_bg_alpha);
             state.draft = Object.assign({}, state.saved);
 
-            state.extraMeta = Array.isArray(data.extra_fields) ? data.extra_fields : [];
-            state.savedExtra = {};
-            state.extraMeta.forEach((f) => {
-                state.savedExtra[f.name] = f.value ?? '';
-            });
-            state.draftExtra = Object.assign({}, state.savedExtra);
-
             state.preview = Object.assign({}, state.preview, data.preview || {});
             state.loaded = true;
             setStatus('', '');
-            buildExtraFields();
             render();
         } catch (err) {
             setStatus(err.message || 'Kunne ikke laste website-innstillinger.', 'danger');
@@ -430,16 +335,14 @@
         if (state.saving || !state.loaded) return;
 
         const changedSettings = getChangedSettings();
-        const changedExtra = getChangedExtra();
-        if (!Object.keys(changedSettings).length && !Object.keys(changedExtra).length) {
+        if (!Object.keys(changedSettings).length) {
             return;
         }
 
         const payload = {
             company_id: companyId,
             csrf_token: portalCsrf,
-            settings: changedSettings,
-            extra_fields: changedExtra
+            settings: changedSettings
         };
 
         state.saving = true;
@@ -458,16 +361,8 @@
             state.saved.header_bg_alpha = clampAlpha(state.saved.header_bg_alpha);
             state.saved.nav_bg_alpha = clampAlpha(state.saved.nav_bg_alpha);
             state.draft = Object.assign({}, state.saved);
-
-            state.extraMeta = Array.isArray(data.extra_fields) ? data.extra_fields : [];
-            state.savedExtra = {};
-            state.extraMeta.forEach((f) => {
-                state.savedExtra[f.name] = f.value ?? '';
-            });
-            state.draftExtra = Object.assign({}, state.savedExtra);
             state.preview = Object.assign({}, state.preview, data.preview || {});
 
-            buildExtraFields();
             setStatus(data.message || 'Website-innstillingene er lagret.', 'success');
         } catch (err) {
             setStatus(err.message || 'Kunne ikke lagre website-innstillingene.', 'danger');
@@ -477,12 +372,10 @@
         }
     }
 
-    // Sub-section switching
     el.subnavBtns.forEach((btn) => {
         btn.addEventListener('click', () => switchSection(btn.dataset.wsSection));
     });
 
-    // Header/nav placement + alpha + nav_style bindings
     el.placementInputs.forEach((input) => {
         input.addEventListener('change', () => {
             if (!input.checked) return;
@@ -529,10 +422,9 @@
         render();
     });
 
-    // Curated field bindings
     const previewFields = new Set([
-        'site_title', 'header_layout', 'logo_position', 'nav_position', 'socials_position',
-        'header_bg_color', 'body_bg_color', 'primary_color', 'header_text_color', 'backdrop_image_url'
+        'site_title', 'logo_position', 'nav_position', 'socials_position',
+        'header_bg_color', 'body_bg_color', 'header_text_color', 'backdrop_image_url'
     ]);
     el.fieldInputs.forEach((input) => {
         const eventType = input.type === 'checkbox' || input.tagName === 'SELECT' ? 'change' : 'input';
@@ -563,9 +455,7 @@
 
     el.resetBtn.addEventListener('click', () => {
         state.draft = Object.assign({}, state.saved);
-        state.draftExtra = Object.assign({}, state.savedExtra);
         setStatus('', '');
-        buildExtraFields();
         render();
     });
 
