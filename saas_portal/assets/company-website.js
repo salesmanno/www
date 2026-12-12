@@ -200,12 +200,12 @@
         const socialsPos = String(d.socials_position || 'footer');
         const showHeaderSocials = socialsPos.startsWith('header') || (d.navigation_style === 'top' && ['left', 'center', 'right'].includes(socialsPos));
         const showNavSocials = socialsPos.startsWith('nav') || (d.navigation_style !== 'top' && socialsPos !== 'footer');
-        el.previewSocialsHeader.hidden = !showHeaderSocials;
-        el.previewSocialsNav.hidden = !showNavSocials;
+        if (el.previewSocialsHeader) el.previewSocialsHeader.hidden = !showHeaderSocials;
+        if (el.previewSocialsNav) el.previewSocialsNav.hidden = !showNavSocials;
 
         const brandName = (d.site_title && String(d.site_title).trim()) || state.preview.site_title || state.preview.company_name || 'Bedriftsnavn';
-        el.previewBrand.textContent = brandName;
-        el.previewBackdropNote.hidden = backdropUrl === '';
+        if (el.previewBrand) el.previewBrand.textContent = brandName;
+        if (el.previewBackdropNote) el.previewBackdropNote.hidden = backdropUrl === '';
     }
 
     function renderDirtyState() {
