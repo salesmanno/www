@@ -11,10 +11,10 @@
         { key: 'recessed_brackets', label: 'Hjørneklammer', desc: 'Hjørneklammer rundt aktiv fane' },
         { key: 'slim_underline', label: 'Tynn understrek', desc: 'Tynn linje på tekstbredden' },
         { key: 'editorial_offset', label: 'Redaksjonell', desc: 'Redaksjonell linje- og markørstil' },
-        { key: 'stepped_arch', label: 'Trinn / arkiv', desc: 'Trinnformet arkivfane; følger alpha' },
-        { key: 'split_brutalist', label: 'Split brutalist', desc: 'Delt svart/hvit flate; følger alpha' },
+        { key: 'stepped_arch', label: 'Trinn / arkiv', desc: 'Trinnformet arkivfane; bakgrunn følger alpha' },
+        { key: 'split_brutalist', label: 'Split brutalist', desc: 'Delt mørk/lys flate; bakgrunn følger alpha' },
         { key: 'minimalist_index', label: 'Indeks', desc: 'Nummererte faner med skillelinjer' },
-        { key: 'frosted_gallery', label: 'Frostet galleri', desc: 'Glassaktig flate; blur følger alpha' }
+        { key: 'frosted_gallery', label: 'Frostet galleri', desc: 'Halvgjennomsiktig galleristil; følger alpha' }
     ];
 
     const CORE_FIELDS = ['navigation_style', 'header_bg_alpha', 'nav_bg_alpha', 'nav_style'];
@@ -23,13 +23,25 @@
         loaded: false,
         loading: false,
         saving: false,
-        activeSection: 'header',
+        activeSection: 'chrome',
         saved: {},
         draft: {
             navigation_style: 'top',
+            nav_position: 'center',
+            nav_style: 'line',
+            header_layout: 'standard',
+            logo_position: 'left',
+            header_mode: 'dynamic',
+            footer_mode: 'dynamic',
+            footer_layout: 'standard',
+            socials_position: 'footer',
             header_bg_alpha: 1,
             nav_bg_alpha: 1,
-            nav_style: 'line'
+            header_bg_color: '#FFFFFF',
+            body_bg_color: '#FFFFFF',
+            primary_color: '#28635C',
+            header_text_color: '#111827',
+            button_style: 'rounded'
         },
         savedExtra: {},
         draftExtra: {},
@@ -39,11 +51,11 @@
         preview: {
             company_name: '',
             site_title: '',
-            primary_color: '#28635c',
-            header_bg_color: '#ffffff',
-            nav_bg_color: '#f8faf8',
-            header_bg_image: '',
-            has_header_bg_image: false
+            primary_color: '#28635C',
+            header_bg_color: '#FFFFFF',
+            header_text_color: '#111827',
+            body_bg_color: '#FFFFFF',
+            backdrop_image_url: ''
         }
     };
 
@@ -69,11 +81,14 @@
         effectiveBadge: document.getElementById('websiteEffectiveAlphaBadge'),
         navStyleSelect: document.getElementById('ws_nav_style'),
         navStyleDesc: document.getElementById('websiteNavStyleDesc'),
+        previewCanvas: document.getElementById('websitePreviewCanvas'),
         previewShell: document.getElementById('websitePreviewShell'),
         previewHeader: document.getElementById('websitePreviewHeader'),
         previewNav: document.getElementById('websitePreviewNav'),
         previewBrand: document.getElementById('websitePreviewBrand'),
-        previewImageNote: document.getElementById('websitePreviewImageNote'),
+        previewSocialsHeader: document.getElementById('websitePreviewSocialsHeader'),
+        previewSocialsNav: document.getElementById('websitePreviewSocialsNav'),
+        previewBackdropNote: document.getElementById('websitePreviewBackdropNote'),
         presetBtns: document.querySelectorAll('[data-alpha-preset]'),
         fieldWraps: document.querySelectorAll('[data-ws-field-wrap]'),
         fieldInputs: document.querySelectorAll('[data-ws-field]'),
@@ -85,8 +100,9 @@
     if (!el.tab || !el.form) return;
 
     function clampAlpha(value) {
-        const num = Number(value);
+        let num = Number(value);
         if (!Number.isFinite(num)) return 1;
+        if (num > 1 && num <= 100) num = num / 100;
         return Math.round(Math.min(1, Math.max(0, num)) * 100) / 100;
     }
 
@@ -95,14 +111,8 @@
         const match = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(raw);
         if (!match) return fallback;
         let h = match[1];
-        if (h.length === 3) {
-            h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
-        }
-        return [
-            parseInt(h.slice(0, 2), 16),
-            parseInt(h.slice(2, 4), 16),
-            parseInt(h.slice(4, 6), 16)
-        ];
+        if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+        return [parseInt(h.slice(0, 2), 16), parseInt(h.slice(2, 4), 16), parseInt(h.slice(4, 6), 16)];
     }
 
     function rgba(hex, alpha, fallbackRgb) {
@@ -242,51 +252,47 @@
     function renderPreview() {
         const d = state.draft;
         const eff = effectiveAlphas(d);
-        const primaryColor = d.primary_color || state.preview.primary_color || '#28635c';
-        const headerBgColor = d.header_bg_color || state.preview.header_bg_color || '#ffffff';
-        const navBgColor = d.nav_bg_color || state.preview.nav_bg_color || headerBgColor;
-        const headerBgImage = (d.header_bg_image || d.header_background_image || state.preview.header_bg_image || '').trim();
+        const primaryColor = d.primary_color || state.preview.primary_color || '#28635C';
+        const headerBgColor = d.header_bg_color || state.preview.header_bg_color || '#FFFFFF';
+        const headerTextColor = d.header_text_color || state.preview.header_text_color || '#111827';
+        const bodyBgColor = d.body_bg_color || state.preview.body_bg_color || '#FFFFFF';
+        const backdropUrl = String(d.backdrop_image_url || state.preview.backdrop_image_url || '').trim();
+        const navPos = String(d.nav_position || 'center');
+        const navInSeparateHeader = d.navigation_style === 'top' && navPos.startsWith('header ');
 
         el.previewShell.dataset.placement = d.navigation_style || 'top';
         el.previewShell.dataset.navStyle = d.nav_style || 'line';
+        el.previewShell.dataset.navPosition = navPos;
         el.previewShell.style.setProperty('--ws-primary', primaryColor);
+        el.previewShell.style.setProperty('--ws-header-text', headerTextColor);
         el.previewShell.style.setProperty('--ws-header-alpha', String(eff.header));
         el.previewShell.style.setProperty('--ws-nav-alpha', String(eff.nav));
+        el.previewCanvas.style.backgroundColor = bodyBgColor;
 
+        // Alpha only affects background surfaces, never content opacity, and never applies blur
         el.previewHeader.style.backgroundColor = rgba(headerBgColor, eff.header, [255, 255, 255]);
+        el.previewHeader.style.color = headerTextColor;
         el.previewHeader.style.borderBottomColor = `rgba(41, 60, 64, ${(eff.header * 0.14).toFixed(2)})`;
 
-        if (d.navigation_style === 'header') {
+        if (d.navigation_style === 'header' || navInSeparateHeader) {
             el.previewNav.style.backgroundColor = 'transparent';
-            el.previewNav.style.backdropFilter = 'none';
-            el.previewNav.style.webkitBackdropFilter = 'none';
         } else if (d.nav_style === 'split_brutalist') {
             el.previewNav.style.backgroundColor = `rgba(24, 24, 27, ${eff.nav})`;
-            el.previewNav.style.backdropFilter = 'none';
-            el.previewNav.style.webkitBackdropFilter = 'none';
-        } else if (d.nav_style === 'frosted_gallery') {
-            el.previewNav.style.backgroundColor = rgba(navBgColor, eff.nav, [255, 255, 255]);
-            const blurPx = eff.nav > 0 ? (eff.nav * 10).toFixed(1) : '0';
-            el.previewNav.style.backdropFilter = blurPx === '0' ? 'none' : `blur(${blurPx}px)`;
-            el.previewNav.style.webkitBackdropFilter = blurPx === '0' ? 'none' : `blur(${blurPx}px)`;
         } else {
-            el.previewNav.style.backgroundColor = rgba(navBgColor, eff.nav, [248, 250, 248]);
-            el.previewNav.style.backdropFilter = 'none';
-            el.previewNav.style.webkitBackdropFilter = 'none';
+            // Documented: nav background defaults to white (--navbar-bg-color) modulated by nav_bg_alpha
+            el.previewNav.style.backgroundColor = `rgba(255, 255, 255, ${eff.nav})`;
         }
 
-        if (d.navigation_style === 'header' && d.nav_style === 'frosted_gallery') {
-            const blurPx = eff.header > 0 ? (eff.header * 10).toFixed(1) : '0';
-            el.previewHeader.style.backdropFilter = blurPx === '0' ? 'none' : `blur(${blurPx}px)`;
-            el.previewHeader.style.webkitBackdropFilter = blurPx === '0' ? 'none' : `blur(${blurPx}px)`;
-        } else {
-            el.previewHeader.style.backdropFilter = 'none';
-            el.previewHeader.style.webkitBackdropFilter = 'none';
-        }
+        // Social icons slot visibility
+        const socialsPos = String(d.socials_position || 'footer');
+        const showHeaderSocials = socialsPos.startsWith('header') || (d.navigation_style === 'top' && ['left', 'center', 'right'].includes(socialsPos));
+        const showNavSocials = socialsPos.startsWith('nav') || (d.navigation_style !== 'top' && socialsPos !== 'footer');
+        el.previewSocialsHeader.hidden = !showHeaderSocials;
+        el.previewSocialsNav.hidden = !showNavSocials;
 
         const brandName = (d.site_title && String(d.site_title).trim()) || state.preview.site_title || state.preview.company_name || 'Bedriftsnavn';
         el.previewBrand.textContent = brandName;
-        el.previewImageNote.hidden = headerBgImage === '';
+        el.previewBackdropNote.hidden = backdropUrl === '';
     }
 
     function renderDirtyState() {
@@ -300,13 +306,6 @@
             el.dirtyCount.hidden = true;
             el.dirtyCount.textContent = '';
         }
-    }
-
-    function resolveFieldKey(name) {
-        if (name === 'header_bg_image' && !state.availableFields.has('header_bg_image') && state.availableFields.has('header_background_image')) {
-            return 'header_background_image';
-        }
-        return name;
     }
 
     function render() {
@@ -338,10 +337,7 @@
             el.placementNote.hidden = false;
             el.effectiveBadge.hidden = false;
             el.effectiveBadge.textContent =
-                'Effektiv header-bakgrunn: min(' +
-                hAlpha.toFixed(2) + ', ' +
-                nAlpha.toFixed(2) + ') = ' +
-                Math.round(eff.header * 100) + '%';
+                'Samlet bar-alpha: min(' + hAlpha.toFixed(2) + ', ' + nAlpha.toFixed(2) + ') = ' + Math.round(eff.header * 100) + '%';
         } else {
             el.placementNote.hidden = true;
             el.effectiveBadge.hidden = true;
@@ -352,14 +348,13 @@
         const activeStyle = NAV_STYLES.find((s) => s.key === el.navStyleSelect.value) || NAV_STYLES[0];
         el.navStyleDesc.textContent = activeStyle ? activeStyle.desc : '';
 
-        // Show/hide optional curated fields based on active DB columns
         el.fieldWraps.forEach((wrap) => {
-            const name = resolveFieldKey(wrap.dataset.wsFieldWrap);
-            wrap.hidden = state.loaded ? !state.availableFields.has(name) : wrap.dataset.wsFieldWrap === 'header_bg_image';
+            const name = wrap.dataset.wsFieldWrap;
+            wrap.hidden = state.loaded && !state.availableFields.has(name);
         });
 
         el.fieldInputs.forEach((input) => {
-            const name = resolveFieldKey(input.dataset.wsField);
+            const name = input.dataset.wsField;
             if (!state.availableFields.has(name)) return;
             input.disabled = state.saving;
             if (input.type === 'checkbox') {
@@ -487,7 +482,7 @@
         btn.addEventListener('click', () => switchSection(btn.dataset.wsSection));
     });
 
-    // Header/nav placement + alpha bindings
+    // Header/nav placement + alpha + nav_style bindings
     el.placementInputs.forEach((input) => {
         input.addEventListener('change', () => {
             if (!input.checked) return;
@@ -535,17 +530,21 @@
     });
 
     // Curated field bindings
+    const previewFields = new Set([
+        'site_title', 'header_layout', 'logo_position', 'nav_position', 'socials_position',
+        'header_bg_color', 'body_bg_color', 'primary_color', 'header_text_color', 'backdrop_image_url'
+    ]);
     el.fieldInputs.forEach((input) => {
         const eventType = input.type === 'checkbox' || input.tagName === 'SELECT' ? 'change' : 'input';
         input.addEventListener(eventType, () => {
-            const name = resolveFieldKey(input.dataset.wsField);
+            const name = input.dataset.wsField;
             state.draft[name] = input.type === 'checkbox' ? (input.checked ? 1 : 0) : input.value;
             renderDirtyState();
-            if (['site_title', 'primary_color', 'header_bg_color', 'nav_bg_color', 'header_bg_image', 'header_background_image'].includes(name)) {
-                const picker = document.querySelector(`[data-ws-color-picker="${name}"]`);
-                if (picker && /^#[0-9a-f]{6}$/i.test(String(input.value).trim())) {
-                    picker.value = String(input.value).trim();
-                }
+            const picker = document.querySelector(`[data-ws-color-picker="${name}"]`);
+            if (picker && /^#[0-9a-f]{6}$/i.test(String(input.value).trim())) {
+                picker.value = String(input.value).trim();
+            }
+            if (previewFields.has(name)) {
                 renderPreview();
             }
         });
@@ -558,7 +557,7 @@
             const textInput = document.querySelector(`[data-ws-field="${name}"]`);
             if (textInput) textInput.value = state.draft[name];
             renderDirtyState();
-            renderPreview();
+            if (previewFields.has(name)) renderPreview();
         });
     });
 
@@ -579,7 +578,7 @@
     });
 
     buildNavStyleOptions();
-    switchSection('header');
+    switchSection('chrome');
     render();
     if (el.pane && el.pane.classList.contains('active')) {
         loadWebsiteSettings();

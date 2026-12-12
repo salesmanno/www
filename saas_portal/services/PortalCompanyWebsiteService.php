@@ -3,12 +3,32 @@ declare(strict_types=1);
 
 class PortalWebsiteSchemaException extends RuntimeException {}
 
-/** Manages company website settings in tenant_website_general without touching SEO or system audit columns. */
+/**
+ * Manages company website presentation & operational settings in tenant_website_general.
+ * Matches the documented public website settings specification and keeps SEO / system audit columns protected.
+ */
 final class PortalCompanyWebsiteService
 {
-    public const NAVIGATION_STYLES = ['top', 'header', 'side'];
     public const HEADER_LAYOUTS = ['standard', 'centered', 'minimal'];
-    public const FOOTER_LAYOUTS = ['standard', 'minimal', 'extended'];
+    public const LOGO_POSITIONS = ['left', 'center', 'right'];
+    public const NAVIGATION_STYLES = ['top', 'header', 'side'];
+    public const NAV_POSITIONS = ['left', 'center', 'right', 'header left', 'header center', 'header right'];
+    public const CHROME_MODES = ['static', 'dynamic'];
+    public const FOOTER_LAYOUTS = ['standard', 'centered', 'minimal'];
+    public const BUTTON_STYLES = ['rounded', 'square', 'pill'];
+
+    public const SOCIALS_POSITIONS = [
+        'footer',
+        'left',
+        'center',
+        'right',
+        'nav left',
+        'nav center',
+        'nav right',
+        'header left',
+        'header center',
+        'header right',
+    ];
 
     public const NAV_STYLES = [
         'line',
@@ -33,7 +53,7 @@ final class PortalCompanyWebsiteService
         'nav_style',
     ];
 
-    /** Columns managed elsewhere or owned by the system; never writable here. */
+    /** Columns managed elsewhere (SEO tab) or owned by the system; never writable here. */
     private const PROTECTED_COLUMNS = [
         'id',
         'company_id',
@@ -47,57 +67,67 @@ final class PortalCompanyWebsiteService
         'canonical_url',
     ];
 
-    /** Curated field definitions: type => alpha|choice|color|bool|email|url|text|textarea */
+    /**
+     * Exact documented fields in tenant_website_general.
+     * Types: text | textarea | url | https_url | email | color | css_length | alpha | choice | bool | ga_id | social_links
+     */
     private const CURATED_FIELDS = [
-        // Header & navigation
-        'navigation_style' => ['type' => 'choice', 'choices' => self::NAVIGATION_STYLES, 'default' => 'top'],
-        'header_bg_alpha' => ['type' => 'alpha', 'default' => 1.0],
-        'nav_bg_alpha' => ['type' => 'alpha', 'default' => 1.0],
-        'nav_style' => ['type' => 'choice', 'choices' => self::NAV_STYLES, 'default' => 'line'],
-        'header_layout' => ['type' => 'choice', 'choices' => self::HEADER_LAYOUTS, 'default' => 'standard'],
-        'header_bg_color' => ['type' => 'color', 'default' => '#FFFFFF'],
-        'nav_bg_color' => ['type' => 'color', 'default' => '#F8FAF8'],
-        'header_bg_image' => ['type' => 'url', 'max' => 500, 'default' => ''],
-        'header_background_image' => ['type' => 'url', 'max' => 500, 'default' => ''],
-
-        // Branding & colors
+        // 1. Identitet og merkevare
         'site_title' => ['type' => 'text', 'max' => 255, 'default' => ''],
         'site_description' => ['type' => 'textarea', 'max' => 10000, 'default' => ''],
         'logo_url' => ['type' => 'url', 'max' => 500, 'default' => ''],
         'favicon_url' => ['type' => 'url', 'max' => 500, 'default' => ''],
+        'header_layout' => ['type' => 'choice', 'choices' => self::HEADER_LAYOUTS, 'default' => 'standard'],
+        'logo_position' => ['type' => 'choice', 'choices' => self::LOGO_POSITIONS, 'aliases' => ['centered' => 'center'], 'default' => 'left'],
+        'logo_height' => ['type' => 'css_length', 'max' => 32, 'default' => ''],
+        'company_header_font_size' => ['type' => 'css_length', 'max' => 32, 'default' => ''],
+        'font_family' => ['type' => 'text', 'max' => 150, 'default' => ''],
+
+        // 2. Toppfelt, navigasjon og bunnfelt
+        'navigation_style' => ['type' => 'choice', 'choices' => self::NAVIGATION_STYLES, 'default' => 'top'],
+        'nav_position' => ['type' => 'choice', 'choices' => self::NAV_POSITIONS, 'aliases' => ['centered' => 'center', 'header centered' => 'header center'], 'default' => 'center'],
+        'nav_style' => ['type' => 'choice', 'choices' => self::NAV_STYLES, 'default' => 'line'],
+        'header_height' => ['type' => 'css_length', 'max' => 32, 'default' => ''],
+        'header_mode' => ['type' => 'choice', 'choices' => self::CHROME_MODES, 'default' => 'dynamic'],
+        'footer_mode' => ['type' => 'choice', 'choices' => self::CHROME_MODES, 'default' => 'dynamic'],
+        'footer_layout' => ['type' => 'choice', 'choices' => self::FOOTER_LAYOUTS, 'default' => 'standard'],
+        'socials_position' => ['type' => 'choice', 'choices' => self::SOCIALS_POSITIONS, 'aliases' => ['centered' => 'center'], 'default' => 'footer'],
+        'header_bg_alpha' => ['type' => 'alpha', 'default' => 1.0],
+        'nav_bg_alpha' => ['type' => 'alpha', 'default' => 1.0],
+
+        // 3. Farger og dimensjoner
+        'header_bg_color' => ['type' => 'color', 'default' => '#FFFFFF'],
+        'body_bg_color' => ['type' => 'color', 'default' => '#FFFFFF'],
         'primary_color' => ['type' => 'color', 'default' => '#3366CC'],
         'secondary_color' => ['type' => 'color', 'default' => '#666666'],
-        'accent_color' => ['type' => 'color', 'default' => '#28635C'],
-        'body_bg_color' => ['type' => 'color', 'default' => '#FFFFFF'],
-        'text_color' => ['type' => 'color', 'default' => '#293C40'],
-        'font_family' => ['type' => 'text', 'max' => 150, 'default' => ''],
-        'show_logo' => ['type' => 'bool', 'default' => 1],
-        'show_contact_info' => ['type' => 'bool', 'default' => 1],
+        'header_text_color' => ['type' => 'color', 'default' => '#111827'],
+        'hero_text_color' => ['type' => 'color', 'default' => '#111827'],
+        'reservation_form_bg_color' => ['type' => 'color', 'default' => '#FFFFFF'],
+        'border_radius' => ['type' => 'css_length', 'max' => 32, 'default' => ''],
+        'spacing_unit' => ['type' => 'css_length', 'max' => 32, 'default' => ''],
+        'button_style' => ['type' => 'choice', 'choices' => self::BUTTON_STYLES, 'default' => 'rounded'],
+        'backdrop_image_url' => ['type' => 'https_url', 'max' => 500, 'default' => ''],
 
-        // Hero & homepage
+        // 4. Startinnhold og kontakt
         'hero_enabled' => ['type' => 'bool', 'default' => 1],
         'hero_title' => ['type' => 'text', 'max' => 255, 'default' => ''],
         'hero_description' => ['type' => 'textarea', 'max' => 10000, 'default' => ''],
         'hero_image_url' => ['type' => 'url', 'max' => 500, 'default' => ''],
         'hero_button_text' => ['type' => 'text', 'max' => 100, 'default' => ''],
         'hero_button_url' => ['type' => 'url', 'max' => 500, 'default' => ''],
-
-        // Contact & footer
         'contact_email' => ['type' => 'email', 'max' => 255, 'default' => ''],
         'contact_phone' => ['type' => 'text', 'max' => 50, 'default' => ''],
         'contact_address' => ['type' => 'textarea', 'max' => 2000, 'default' => ''],
-        'social_media_links' => ['type' => 'textarea', 'max' => 10000, 'default' => ''],
-        'footer_layout' => ['type' => 'choice', 'choices' => self::FOOTER_LAYOUTS, 'default' => 'standard'],
+        'social_media_links' => ['type' => 'social_links', 'max' => 10000, 'default' => ''],
         'footer_text' => ['type' => 'textarea', 'max' => 10000, 'default' => ''],
         'footer_links' => ['type' => 'textarea', 'max' => 10000, 'default' => ''],
 
-        // Status & advanced
+        // 5. Startside, drift og analyse
+        'homepage_module' => ['type' => 'text', 'max' => 100, 'default' => ''],
         'is_active' => ['type' => 'bool', 'default' => 1],
         'maintenance_mode' => ['type' => 'bool', 'default' => 0],
         'maintenance_message' => ['type' => 'textarea', 'max' => 10000, 'default' => ''],
-        'google_analytics_id' => ['type' => 'text', 'max' => 100, 'default' => ''],
-        'custom_css' => ['type' => 'textarea', 'max' => 50000, 'default' => ''],
-        'custom_js' => ['type' => 'textarea', 'max' => 50000, 'default' => ''],
+        'google_analytics_id' => ['type' => 'ga_id', 'max' => 100, 'default' => ''],
     ];
 
     private PDO $db;
@@ -188,14 +218,43 @@ final class PortalCompanyWebsiteService
         return $row;
     }
 
+    /**
+     * Normalizes alpha to 0.00–1.00.
+     * Supports decimal 0–1 as well as percentage strings/numbers (>1 up to 100, e.g. "50%" or 50 -> 0.50).
+     */
     public static function normalizeAlpha(mixed $value, string $fieldLabel): float
     {
-        if (is_bool($value) || (!is_int($value) && !is_float($value) && !(is_string($value) && is_numeric(trim($value))))) {
+        if (is_bool($value)) {
             throw new InvalidArgumentException("{$fieldLabel} må være et tall mellom 0 og 1.");
         }
-        $float = (float)$value;
-        if (!is_finite($float) || $float < 0.0 || $float > 1.0) {
+        $isPercent = false;
+        if (is_string($value)) {
+            $trimmed = trim($value);
+            if ($trimmed === '') {
+                throw new InvalidArgumentException("{$fieldLabel} må være et tall mellom 0 og 1.");
+            }
+            if (str_ends_with($trimmed, '%')) {
+                $isPercent = true;
+                $trimmed = trim(substr($trimmed, 0, -1));
+            }
+            if (!is_numeric($trimmed)) {
+                throw new InvalidArgumentException("{$fieldLabel} må være et tall mellom 0 og 1.");
+            }
+            $float = (float)$trimmed;
+        } elseif (is_int($value) || is_float($value)) {
+            $float = (float)$value;
+        } else {
+            throw new InvalidArgumentException("{$fieldLabel} må være et tall mellom 0 og 1.");
+        }
+
+        if (!is_finite($float) || $float < 0.0) {
             throw new InvalidArgumentException("{$fieldLabel} må være mellom 0 og 1.");
+        }
+        if ($isPercent || $float > 1.0) {
+            if ($float > 100.0) {
+                throw new InvalidArgumentException("{$fieldLabel} må være mellom 0 og 1 (eller 0–100%).");
+            }
+            $float /= 100.0;
         }
         return round($float, 2);
     }
@@ -222,7 +281,10 @@ final class PortalCompanyWebsiteService
             return self::normalizeAlpha($value, $field);
         }
         if ($type === 'choice') {
-            $str = is_string($value) ? trim($value) : '';
+            $str = is_string($value) ? strtolower(trim(preg_replace('/\s+/', ' ', $value))) : '';
+            if (isset($spec['aliases'][$str])) {
+                $str = $spec['aliases'][$str];
+            }
             if (!in_array($str, $spec['choices'], true)) {
                 throw new InvalidArgumentException("Ugyldig verdi for {$field}.");
             }
@@ -248,13 +310,29 @@ final class PortalCompanyWebsiteService
             }
             return strtoupper($trimmed);
         }
-        if ($type === 'email') {
+        if ($type === 'css_length') {
+            if (!is_string($value) && !is_int($value) && !is_float($value)) {
+                throw new InvalidArgumentException("Ugyldig størrelse for {$field}.");
+            }
+            $trimmed = strtolower(trim((string)$value));
+            if ($trimmed === '') {
+                return '';
+            }
+            if (strlen($trimmed) > ($spec['max'] ?? 32) || !preg_match('/^(?:0(?:\.0+)?|\d+(?:\.\d+)?(?:px|rem|em|%))$/D', $trimmed)) {
+                throw new InvalidArgumentException("Ugyldig CSS-størrelse for {$field}. Bruk f.eks. 0px, 40px eller 1.5rem.");
+            }
+            return $trimmed;
+        }
+        if ($type === 'https_url') {
             if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || mb_strlen($value, 'UTF-8') > $spec['max']) {
-                throw new InvalidArgumentException("Ugyldig eller for lang verdi for {$field}.");
+                throw new InvalidArgumentException("Ugyldig eller for lang adresse for {$field}.");
             }
             $trimmed = trim($value);
-            if ($trimmed !== '' && !filter_var($trimmed, FILTER_VALIDATE_EMAIL)) {
-                throw new InvalidArgumentException('Ugyldig kontakt-e-post.');
+            if ($trimmed === '') {
+                return '';
+            }
+            if (!preg_match('#^https://[^\s<>"\']+$#iD', $trimmed) || !filter_var($trimmed, FILTER_VALIDATE_URL)) {
+                throw new InvalidArgumentException("{$field} må være en gyldig HTTPS-adresse (https://...).");
             }
             return $trimmed;
         }
@@ -263,8 +341,53 @@ final class PortalCompanyWebsiteService
                 throw new InvalidArgumentException("Ugyldig eller for lang adresse for {$field}.");
             }
             $trimmed = trim($value);
-            if ($trimmed !== '' && preg_match('/^\s*(?:javascript|data|vbscript):/i', $trimmed)) {
+            if ($trimmed === '') {
+                return '';
+            }
+            if (preg_match('/^\s*(?:javascript|data|vbscript):/i', $trimmed)) {
                 throw new InvalidArgumentException("Ugyldig adresseformat for {$field}.");
+            }
+            if (!preg_match('~^(?:https?://|/|#)[^\s<>"\']*$~iD', $trimmed)) {
+                throw new InvalidArgumentException("{$field} må være en HTTP(S)-URL, lokal sti (/...) eller anker (#...).");
+            }
+            return $trimmed;
+        }
+        if ($type === 'social_links') {
+            if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || mb_strlen($value, 'UTF-8') > $spec['max']) {
+                throw new InvalidArgumentException("Ugyldig eller for lang verdi for {$field}.");
+            }
+            $trimmed = trim($value);
+            if ($trimmed === '') {
+                return '';
+            }
+            $parts = array_filter(array_map('trim', explode(',', $trimmed)), static fn(string $p): bool => $p !== '');
+            foreach ($parts as $part) {
+                if (!preg_match('#^https?://[^\s<>"\']+$#iD', $part) || !filter_var($part, FILTER_VALIDATE_URL)) {
+                    throw new InvalidArgumentException('Sosiale medier må være en kommadelt liste med gyldige HTTP(S)-lenker.');
+                }
+            }
+            return implode(', ', $parts);
+        }
+        if ($type === 'ga_id') {
+            if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || mb_strlen($value, 'UTF-8') > $spec['max']) {
+                throw new InvalidArgumentException("Ugyldig eller for lang verdi for {$field}.");
+            }
+            $trimmed = trim($value);
+            if ($trimmed === '') {
+                return '';
+            }
+            if (!preg_match('/^(?:G|GT|AW|DC)-[A-Z0-9]{4,20}$|^(?:UA)-\d{4,12}-\d{1,4}$|^GTM-[A-Z0-9]{4,12}$/D', $trimmed)) {
+                throw new InvalidArgumentException('Ugyldig Google Analytics-ID (bruk f.eks. G-XXXXXXXXXX).');
+            }
+            return $trimmed;
+        }
+        if ($type === 'email') {
+            if (!is_string($value) || !mb_check_encoding($value, 'UTF-8') || mb_strlen($value, 'UTF-8') > $spec['max']) {
+                throw new InvalidArgumentException("Ugyldig eller for lang verdi for {$field}.");
+            }
+            $trimmed = trim($value);
+            if ($trimmed !== '' && !filter_var($trimmed, FILTER_VALIDATE_EMAIL)) {
+                throw new InvalidArgumentException('Ugyldig kontakt-e-post.');
             }
             return $trimmed;
         }
@@ -334,7 +457,6 @@ final class PortalCompanyWebsiteService
             static fn(string $c): bool =>
                 !in_array($c, self::PROTECTED_COLUMNS, true) &&
                 !array_key_exists($c, self::CURATED_FIELDS) &&
-                $c !== 'homepage_module' &&
                 $c !== 'is_published' &&
                 $c !== 'is_enabled'
         ));
@@ -357,9 +479,11 @@ final class PortalCompanyWebsiteService
                     ? max(0.0, min(1.0, round((float)$raw, 2)))
                     : (float)$spec['default'];
             } elseif ($spec['type'] === 'choice') {
-                $settings[$field] = (is_string($raw) && in_array($raw, $spec['choices'], true))
-                    ? $raw
-                    : $spec['default'];
+                $norm = is_string($raw) ? strtolower(trim(preg_replace('/\s+/', ' ', $raw))) : '';
+                if (isset($spec['aliases'][$norm])) {
+                    $norm = $spec['aliases'][$norm];
+                }
+                $settings[$field] = in_array($norm, $spec['choices'], true) ? $norm : $spec['default'];
             } elseif ($spec['type'] === 'bool') {
                 $settings[$field] = $raw === null ? (int)$spec['default'] : ((int)$raw ? 1 : 0);
             } else {
@@ -393,13 +517,7 @@ final class PortalCompanyWebsiteService
             ];
         }
 
-        $headerBgImage = '';
-        foreach (['header_bg_image', 'header_background_image'] as $imgCol) {
-            if (!empty($settings[$imgCol])) {
-                $headerBgImage = trim((string)$settings[$imgCol]);
-                break;
-            }
-        }
+        $backdropUrl = trim((string)($settings['backdrop_image_url'] ?? ''));
 
         return [
             'settings' => $settings,
@@ -413,12 +531,11 @@ final class PortalCompanyWebsiteService
                 'logo_url' => trim((string)($settings['logo_url'] ?? '')) !== ''
                     ? (string)$settings['logo_url']
                     : (string)($company['logo_url'] ?? ''),
-                'primary_color' => (string)($settings['primary_color'] ?? '#28635c'),
-                'secondary_color' => (string)($settings['secondary_color'] ?? '#4a7c73'),
-                'header_bg_color' => (string)($settings['header_bg_color'] ?? '#ffffff'),
-                'nav_bg_color' => (string)($settings['nav_bg_color'] ?? ($settings['header_bg_color'] ?? '#f8faf8')),
-                'header_bg_image' => $headerBgImage,
-                'has_header_bg_image' => $headerBgImage !== '',
+                'primary_color' => (string)($settings['primary_color'] ?? '#28635C'),
+                'header_bg_color' => (string)($settings['header_bg_color'] ?? '#FFFFFF'),
+                'header_text_color' => (string)($settings['header_text_color'] ?? '#111827'),
+                'body_bg_color' => (string)($settings['body_bg_color'] ?? '#FFFFFF'),
+                'backdrop_image_url' => $backdropUrl,
             ],
             'schema' => [
                 'available_fields' => $availableCurated,
@@ -436,7 +553,6 @@ final class PortalCompanyWebsiteService
         $meta = $this->columnMetadata('tenant_website_general');
         $columns = array_keys($meta);
 
-        // Support either flat fields or nested settings + extra_fields
         $rawFields = is_array($input['settings'] ?? null) ? $input['settings'] : $input;
         $rawExtra = is_array($input['extra_fields'] ?? null) ? $input['extra_fields'] : [];
 
