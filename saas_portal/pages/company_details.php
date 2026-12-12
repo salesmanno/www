@@ -973,8 +973,13 @@ if (!$company) {
                                 </div>
                             </div>
 
-                            <div class="row g-2 mb-3">
-                                <div class="col-md-4" data-ws-field-wrap="header_layout">
+                            <div class="row g-2 mb-2">
+                                <div class="col-sm-6 col-md-3">
+                                    <label class="form-label small fw-semibold mb-1" for="ws_nav_style">Navigasjonsstil (<code>nav_style</code>)</label>
+                                    <select class="form-select form-select-sm" id="ws_nav_style" aria-describedby="websiteNavStyleDesc"></select>
+                                    <div class="form-text small mt-1" id="websiteNavStyleDesc"></div>
+                                </div>
+                                <div class="col-sm-6 col-md-3" data-ws-field-wrap="header_layout">
                                     <label class="form-label small fw-semibold mb-1" for="ws_header_layout">Header-layout</label>
                                     <select class="form-select form-select-sm" id="ws_header_layout" data-ws-field="header_layout">
                                         <option value="standard">Standard</option>
@@ -982,14 +987,14 @@ if (!$company) {
                                         <option value="minimal">Minimal</option>
                                     </select>
                                 </div>
-                                <div class="col-md-4" data-ws-field-wrap="header_bg_color">
+                                <div class="col-sm-6 col-md-3" data-ws-field-wrap="header_bg_color">
                                     <label class="form-label small fw-semibold mb-1" for="ws_header_bg_color">Header-bakgrunnsfarge</label>
                                     <div class="ws-color-input">
                                         <input type="color" class="form-control form-control-color form-control-sm" data-ws-color-picker="header_bg_color" value="#FFFFFF">
                                         <input type="text" class="form-control form-control-sm" id="ws_header_bg_color" data-ws-field="header_bg_color" placeholder="#FFFFFF" maxlength="7">
                                     </div>
                                 </div>
-                                <div class="col-md-4" data-ws-field-wrap="nav_bg_color">
+                                <div class="col-sm-6 col-md-3" data-ws-field-wrap="nav_bg_color">
                                     <label class="form-label small fw-semibold mb-1" for="ws_nav_bg_color">Navigasjonsfarge</label>
                                     <div class="ws-color-input">
                                         <input type="color" class="form-control form-control-color form-control-sm" data-ws-color-picker="nav_bg_color" value="#F8FAF8">
@@ -1001,12 +1006,6 @@ if (!$company) {
                                     <input type="text" class="form-control form-control-sm" id="ws_header_bg_image" data-ws-field="header_bg_image" placeholder="https://… eller /uploads/…">
                                 </div>
                             </div>
-
-                            <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-2">
-                                <h4 class="h6 mb-0">Navigasjonsstil (<code>nav_style</code>)</h4>
-                                <span class="small text-muted">13 varianter — stilspesifikke bakgrunner og blur følger alpha-verdien</span>
-                            </div>
-                            <div class="ws-style-grid" id="websiteNavStyleGrid" role="radiogroup" aria-label="Velg navigasjonsstil"></div>
                         </div>
 
                         <!-- 2. Merkevare & Farger -->

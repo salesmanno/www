@@ -67,7 +67,8 @@
         navNumber: document.getElementById('websiteNavAlphaNumber'),
         navPct: document.getElementById('websiteNavAlphaPct'),
         effectiveBadge: document.getElementById('websiteEffectiveAlphaBadge'),
-        navStyleGrid: document.getElementById('websiteNavStyleGrid'),
+        navStyleSelect: document.getElementById('ws_nav_style'),
+        navStyleDesc: document.getElementById('websiteNavStyleDesc'),
         previewShell: document.getElementById('websitePreviewShell'),
         previewHeader: document.getElementById('websitePreviewHeader'),
         previewNav: document.getElementById('websitePreviewNav'),
@@ -166,48 +167,13 @@
         });
     }
 
-    function buildNavStyleCards() {
-        el.navStyleGrid.replaceChildren();
+    function buildNavStyleOptions() {
+        el.navStyleSelect.replaceChildren();
         NAV_STYLES.forEach((style) => {
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = 'ws-style-card';
-            btn.dataset.navStyle = style.key;
-            btn.setAttribute('role', 'radio');
-            btn.setAttribute('aria-checked', String(state.draft.nav_style === style.key));
-
-            const swatch = document.createElement('span');
-            swatch.className = 'ws-style-swatch ws-swatch-' + style.key;
-            swatch.setAttribute('aria-hidden', 'true');
-            const tab1 = document.createElement('span');
-            tab1.className = 'ws-swatch-item';
-            tab1.textContent = style.key === 'minimalist_index' ? '01' : 'Hjem';
-            const tab2 = document.createElement('span');
-            tab2.className = 'ws-swatch-item is-active';
-            tab2.textContent = style.key === 'minimalist_index' ? '02' : 'Aktiv';
-            const tab3 = document.createElement('span');
-            tab3.className = 'ws-swatch-item';
-            tab3.textContent = style.key === 'minimalist_index' ? '03' : 'Om';
-            swatch.append(tab1, tab2, tab3);
-
-            const copy = document.createElement('span');
-            copy.className = 'ws-style-copy';
-            const title = document.createElement('strong');
-            title.textContent = style.label;
-            const code = document.createElement('span');
-            code.className = 'ws-style-key';
-            code.textContent = style.key;
-            const desc = document.createElement('small');
-            desc.textContent = style.desc;
-            copy.append(title, code, desc);
-
-            btn.append(swatch, copy);
-            btn.addEventListener('click', () => {
-                if (state.saving || !state.availableFields.has('nav_style')) return;
-                state.draft.nav_style = style.key;
-                render();
-            });
-            el.navStyleGrid.appendChild(btn);
+            const opt = document.createElement('option');
+            opt.value = style.key;
+            opt.textContent = `${style.label} (${style.key})`;
+            el.navStyleSelect.appendChild(opt);
         });
     }
 
@@ -381,12 +347,10 @@
             el.effectiveBadge.hidden = true;
         }
 
-        el.navStyleGrid.querySelectorAll('.ws-style-card').forEach((card) => {
-            const selected = card.dataset.navStyle === d.nav_style;
-            card.classList.toggle('is-selected', selected);
-            card.setAttribute('aria-checked', String(selected));
-            card.disabled = state.saving || !state.availableFields.has('nav_style');
-        });
+        el.navStyleSelect.value = d.nav_style || 'line';
+        el.navStyleSelect.disabled = state.saving || !state.availableFields.has('nav_style');
+        const activeStyle = NAV_STYLES.find((s) => s.key === el.navStyleSelect.value) || NAV_STYLES[0];
+        el.navStyleDesc.textContent = activeStyle ? activeStyle.desc : '';
 
         // Show/hide optional curated fields based on active DB columns
         el.fieldWraps.forEach((wrap) => {
@@ -564,6 +528,12 @@
         });
     });
 
+    el.navStyleSelect.addEventListener('change', () => {
+        if (state.saving || !state.availableFields.has('nav_style')) return;
+        state.draft.nav_style = el.navStyleSelect.value;
+        render();
+    });
+
     // Curated field bindings
     el.fieldInputs.forEach((input) => {
         const eventType = input.type === 'checkbox' || input.tagName === 'SELECT' ? 'change' : 'input';
@@ -608,7 +578,7 @@
         }
     });
 
-    buildNavStyleCards();
+    buildNavStyleOptions();
     switchSection('header');
     render();
     if (el.pane && el.pane.classList.contains('active')) {
