@@ -183,6 +183,7 @@ if (!$company) {
                 </a>
             </li>
             <li class="nav-item"><a class="nav-link" id="seo-tab" data-bs-toggle="tab" href="#seo">SEO</a></li>
+            <li class="nav-item"><a class="nav-link" id="website-tab" data-bs-toggle="tab" href="#website"><i class="bi bi-window me-1"></i>Website</a></li>
             <li class="nav-item"><a class="nav-link" id="subscription-tab" data-bs-toggle="tab" href="#subscription"><i class="bi bi-receipt-cutoff me-1"></i>Abonnement</a></li>
         </ul>
         
@@ -852,6 +853,113 @@ if (!$company) {
                         <button type="submit" id="seoSaveButton" class="btn btn-primary-custom" disabled>Lagre SEO</button>
                     </form>
                     <div id="companySeoStatus" class="mt-3" role="status" aria-live="polite"></div>
+                </section>
+            </div>
+            <div class="tab-pane fade" id="website">
+                <section class="content-section">
+                    <form id="companyWebsiteForm" novalidate>
+                        <div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-3">
+                            <div>
+                                <h3 class="section-title mb-1"><i class="bi bi-window me-2"></i>Website — Header &amp; navigasjon</h3>
+                                <p class="text-muted small mb-0">Styr gjennomsiktighet for header og navigasjon (0 = skjult bakgrunnsflate, 1 = heldekkende) og velg navigasjonsstil. Logo, firmanavn, lenker og sosiale ikoner beholder full synlighet.</p>
+                            </div>
+                            <div class="d-flex align-items-center gap-2">
+                                <button type="button" class="btn btn-outline-secondary btn-sm" id="websiteResetBtn" disabled>Tilbakestill</button>
+                                <button type="submit" class="btn btn-primary-custom btn-sm" id="websiteSaveBtn" disabled><i class="bi bi-save me-1"></i>Lagre</button>
+                            </div>
+                        </div>
+
+                        <div id="websiteEditorStatus" role="status" aria-live="polite"></div>
+                        <div id="websiteSchemaWarning" class="alert alert-warning py-2 small" role="alert" hidden></div>
+
+                        <!-- Compact live preview -->
+                        <div class="ws-preview-canvas mb-3" id="websitePreviewCanvas" aria-label="Forhåndsvisning av header og navigasjon">
+                            <div class="ws-preview-shell" id="websitePreviewShell" data-placement="top" data-nav-style="line">
+                                <div class="ws-preview-header" id="websitePreviewHeader">
+                                    <span class="ws-preview-identity">
+                                        <span class="ws-preview-logo-dot"><i class="bi bi-building"></i></span>
+                                        <span id="websitePreviewBrand"><?= htmlspecialchars($company['name']) ?></span>
+                                    </span>
+                                    <span class="ws-preview-socials" aria-hidden="true">
+                                        <i class="bi bi-instagram"></i>
+                                        <i class="bi bi-facebook"></i>
+                                        <i class="bi bi-envelope"></i>
+                                    </span>
+                                </div>
+                                <div class="ws-preview-nav" id="websitePreviewNav" aria-hidden="true">
+                                    <span class="ws-preview-tab">Hjem</span>
+                                    <span class="ws-preview-tab is-active">Tjenester</span>
+                                    <span class="ws-preview-tab">Kontakt</span>
+                                </div>
+                                <div class="ws-preview-body-stub">
+                                    <span>Forhåndsvisning over bakgrunn</span>
+                                    <span class="badge bg-light text-dark border" id="websiteEffectiveAlphaBadge" hidden></span>
+                                </div>
+                            </div>
+                        </div>
+                        <div id="websitePreviewImageNote" class="small text-muted mb-3" hidden>
+                            <i class="bi bi-image me-1"></i>Bedriften har konfigurert et header-bakgrunnsbilde; med delvis alpha kan bildet fortsatt vises som et eget lag.
+                        </div>
+
+                        <!-- Compact 3-column controls -->
+                        <div class="ws-controls-row mb-3">
+                            <div class="ws-control-card">
+                                <div class="ws-control-head">
+                                    <label>Plassering (<code>navigation_style</code>)</label>
+                                </div>
+                                <div class="btn-group btn-group-sm w-100" role="group" aria-label="Navigasjonsplassering">
+                                    <input type="radio" class="btn-check" name="website_navigation_style" id="wsPlacementTop" value="top" checked>
+                                    <label class="btn btn-outline-secondary" for="wsPlacementTop">Topp</label>
+                                    <input type="radio" class="btn-check" name="website_navigation_style" id="wsPlacementHeader" value="header">
+                                    <label class="btn btn-outline-secondary" for="wsPlacementHeader">I header</label>
+                                    <input type="radio" class="btn-check" name="website_navigation_style" id="wsPlacementSide" value="side">
+                                    <label class="btn btn-outline-secondary" for="wsPlacementSide">Side</label>
+                                </div>
+                                <div id="websitePlacementNote" class="small text-muted mt-2" hidden>
+                                    Ved <code>header</code> brukes den laveste verdien av <code>header_bg_alpha</code> og <code>nav_bg_alpha</code>.
+                                </div>
+                            </div>
+
+                            <div class="ws-control-card">
+                                <div class="ws-control-head">
+                                    <label for="websiteHeaderAlphaSlider">Header-bakgrunn (<code>header_bg_alpha</code>)</label>
+                                    <span class="ws-alpha-pct" id="websiteHeaderAlphaPct">100%</span>
+                                </div>
+                                <div class="ws-alpha-inputs">
+                                    <input type="range" id="websiteHeaderAlphaSlider" min="0" max="1" step="0.05" value="1">
+                                    <input type="number" class="form-control form-control-sm" id="websiteHeaderAlphaNumber" min="0" max="1" step="0.05" value="1.00" aria-label="header_bg_alpha verdi">
+                                </div>
+                                <div class="ws-alpha-presets">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" data-alpha-target="header" data-alpha-preset="0">0 (skjult)</button>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" data-alpha-target="header" data-alpha-preset="0.5">0.5</button>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" data-alpha-target="header" data-alpha-preset="1">1 (heldekkende)</button>
+                                </div>
+                            </div>
+
+                            <div class="ws-control-card">
+                                <div class="ws-control-head">
+                                    <label for="websiteNavAlphaSlider">Navigasjonsbakgrunn (<code>nav_bg_alpha</code>)</label>
+                                    <span class="ws-alpha-pct" id="websiteNavAlphaPct">100%</span>
+                                </div>
+                                <div class="ws-alpha-inputs">
+                                    <input type="range" id="websiteNavAlphaSlider" min="0" max="1" step="0.05" value="1">
+                                    <input type="number" class="form-control form-control-sm" id="websiteNavAlphaNumber" min="0" max="1" step="0.05" value="1.00" aria-label="nav_bg_alpha verdi">
+                                </div>
+                                <div class="ws-alpha-presets">
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" data-alpha-target="nav" data-alpha-preset="0">0 (skjult)</button>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" data-alpha-target="nav" data-alpha-preset="0.5">0.5</button>
+                                    <button type="button" class="btn btn-outline-secondary btn-sm" data-alpha-target="nav" data-alpha-preset="1">1 (heldekkende)</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- 13 nav_style variants -->
+                        <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-2">
+                            <h4 class="h6 mb-0">Navigasjonsstil (<code>nav_style</code>)</h4>
+                            <span class="small text-muted">13 varianter — stilspesifikke bakgrunner og blur følger alpha-verdien</span>
+                        </div>
+                        <div class="ws-style-grid" id="websiteNavStyleGrid" role="radiogroup" aria-label="Velg navigasjonsstil"></div>
+                    </form>
                 </section>
             </div>
             <div class="tab-pane fade" id="subscription">
@@ -1599,6 +1707,7 @@ if (!$company) {
     <script src="/saas_portal/assets/subscription-catalog.js"></script>
     <script src="/saas_portal/assets/company-billing.js"></script>
     <script src="/saas_portal/assets/company-data-cleanup.js"></script>
+    <script src="/saas_portal/assets/company-website.js"></script>
     <script src="/saas_portal/assets/brreg-staff-import.js"></script>
 </body>
 </html>
