@@ -1,6 +1,8 @@
 <?php
 // Also protect the entry page when served without Apache/mod_headers.
 header('X-Robots-Tag: noindex, nofollow, nosnippet');
+require_once __DIR__ . '/services/PortalLoginWhitelistService.php';
+PortalLoginWhitelistService::enforceOrDeny();
 ?>
 <!DOCTYPE html>
 <html lang="no">
