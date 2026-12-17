@@ -3,12 +3,21 @@ declare(strict_types=1);
 
 /**
  * Discovers active public offerings across tenant subdomains for the main landing page.
- * Read-only, schema-defensive, and aligned with the subdomain share-code URL contract.
+ * Read-only, schema-defensive, and aligned with the readable SEO share-code URL contract:
+ *   /{events|membership|rental|reservations|news}/{slug}-{share_code}
  */
 final class PublicSubdomainOffers
 {
     private const RESERVED_SUBDOMAINS = [
         'www', 'admin', 'api', 'mail', 'ftp', 'localhost', 'saas-portal', 'saas_portal',
+    ];
+
+    private const TYPE_PREFIXES = [
+        'event' => 'events',
+        'membership' => 'membership',
+        'rental' => 'rental',
+        'reservation' => 'reservations',
+        'announcement' => 'news',
     ];
 
     private const TYPE_LABELS = [
@@ -54,6 +63,45 @@ final class PublicSubdomainOffers
         foreach ($db->query($sql)->fetchAll(PDO::FETCH_COLUMN) as $table) {
             $this->tables[strtolower((string)$table)] = (string)$table;
         }
+    }
+
+    public static function slugify(string $title): string
+    {
+        $text = html_entity_decode(strip_tags($title), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = strtr($text, [
+            'Æ' => 'ae', 'æ' => 'ae',
+            'Ø' => 'o', 'ø' => 'o',
+            'Å' => 'a', 'å' => 'a',
+            'Ä' => 'a', 'ä' => 'a',
+            'Ö' => 'o', 'ö' => 'o',
+            'Ü' => 'u', 'ü' => 'u',
+            'É' => 'e', 'é' => 'e',
+            'È' => 'e', 'è' => 'e',
+            'Ê' => 'e', 'ê' => 'e',
+            'Á' => 'a', 'á' => 'a',
+            'À' => 'a', 'à' => 'a',
+            'Ó' => 'o', 'ó' => 'o',
+            'Ò' => 'o', 'ò' => 'o',
+            'Í' => 'i', 'í' => 'i',
+            'Ú' => 'u', 'ú' => 'u',
+            'Ñ' => 'n', 'ñ' => 'n',
+        ]);
+        $text = strtolower($text);
+        $text = (string)preg_replace('/[^a-z0-9]+/', '-', $text);
+        $text = trim($text, '-');
+        if (strlen($text) > 80) {
+            $text = rtrim(substr($text, 0, 80), '-');
+        }
+        return $text;
+    }
+
+    public static function buildPath(string $type, string $title, string $shareCode): string
+    {
+        $prefix = self::TYPE_PREFIXES[$type] ?? $type;
+        $slug = self::slugify($title);
+        return $slug !== ''
+            ? "/{$prefix}/{$slug}-{$shareCode}"
+            : "/{$prefix}/{$shareCode}";
     }
 
     private function quote(string $name): string
@@ -121,10 +169,10 @@ final class PublicSubdomainOffers
         return true;
     }
 
-    private static function safeShareCode(mixed $value): ?string
+    public static function safeShareCode(mixed $value): ?string
     {
         $code = trim((string)($value ?? ''));
-        if ($code === '' || !preg_match('/^[a-zA-Z0-9_-]{1,128}$/D', $code)) {
+        if ($code === '' || !preg_match('/^[A-Za-z0-9]{4,12}$/D', $code)) {
             return null;
         }
         return $code;
@@ -167,6 +215,91 @@ final class PublicSubdomainOffers
         return "{$day}. {$monthName} {$year}";
     }
 
+    private function eligibleWebsiteGeneralIds(): ?array
+    {
+        if (!isset($this->tables['tenant_website_general'])) {
+            return null;
+        }
+        $allowed = [];
+        foreach ($this->rows('tenant_website_general', ['company_id'], ['is_active', 'maintenance_mode']) as $row) {
+            $active = !array_key_exists('is_active', $row) || self::on($row['is_active']);
+            $maintenance = self::on($row['maintenance_mode'] ?? false);
+            if ($active && !$maintenance) {
+                $allowed[(string)$row['company_id']] = true;
+            }
+        }
+        return $allowed;
+    }
+
+    private function blockedWebsiteConfigIds(): array
+    {
+        if (!isset($this->tables['tenant_website_config'])) {
+            return [];
+        }
+        $latestByCompany = [];
+        $rows = $this->rows('tenant_website_config', ['company_id'], [
+            'id', 'module_id', 'is_enabled', 'is_public', 'is_published',
+            'access_password', 'allowed_roles', 'updated_at', 'created_at',
+        ]);
+        foreach ($rows as $row) {
+            $cid = (string)$row['company_id'];
+            $stamp = (string)($row['updated_at'] ?? $row['created_at'] ?? '');
+            if (!isset($latestByCompany[$cid]) || strcmp($stamp, $latestByCompany[$cid]['_stamp']) >= 0) {
+                $latestByCompany[$cid] = $row + ['_stamp' => $stamp];
+            }
+        }
+        $blocked = [];
+        foreach ($latestByCompany as $cid => $row) {
+            $enabled = !array_key_exists('is_enabled', $row) || self::on($row['is_enabled']);
+            $published = !array_key_exists('is_published', $row) || self::on($row['is_published']);
+            $public = !array_key_exists('is_public', $row) || self::on($row['is_public']);
+            $hasPassword = trim((string)($row['access_password'] ?? '')) !== '';
+            $rawRoles = trim((string)($row['allowed_roles'] ?? ''));
+            $hasRoleLimit = $rawRoles !== '' && $rawRoles !== '[]' && strtolower($rawRoles) !== 'null';
+            if (!$enabled || !$published || !$public || $hasPassword || $hasRoleLimit) {
+                $blocked[$cid] = true;
+            }
+        }
+        return $blocked;
+    }
+
+    private function announcementProductsByAnnouncement(): array
+    {
+        if (!isset($this->tables['announcement_products'])) {
+            return [];
+        }
+        $grouped = [];
+        foreach ($this->rows('announcement_products', ['company_id', 'announcement_id'], [
+            'max_quantity', 'amount_sold', 'expiry_date',
+        ]) as $row) {
+            $key = (string)$row['company_id'] . '|' . (string)$row['announcement_id'];
+            $grouped[$key][] = $row;
+        }
+        return $grouped;
+    }
+
+    private static function eventHasEnded(array $row, DateTimeImmutable $now, DateTimeZone $zone): bool
+    {
+        $endDate = is_string($row['end_date'] ?? null) ? substr(trim($row['end_date']), 0, 10) : '';
+        $startDate = is_string($row['start_date'] ?? null) ? substr(trim($row['start_date']), 0, 10) : '';
+        $datePart = $endDate !== '' ? $endDate : $startDate;
+        if ($datePart === '' || !preg_match('/^\d{4}-\d{2}-\d{2}$/D', $datePart)) {
+            return false;
+        }
+        $timeRaw = $endDate !== ''
+            ? trim((string)($row['end_time'] ?? ''))
+            : trim((string)($row['end_time'] ?? $row['start_time'] ?? ''));
+        $timePart = preg_match('/^\d{2}:\d{2}(?::\d{2})?$/D', $timeRaw)
+            ? (strlen($timeRaw) === 5 ? $timeRaw . ':00' : $timeRaw)
+            : '23:59:59';
+        try {
+            $endDt = new DateTimeImmutable("{$datePart} {$timePart}", $zone);
+            return $endDt < $now;
+        } catch (Throwable $e) {
+            return $datePart < $now->format('Y-m-d');
+        }
+    }
+
     /**
      * @return array{offers:array<int,array<string,mixed>>, companies:array<int,array<string,mixed>>}
      */
@@ -176,11 +309,21 @@ final class PublicSubdomainOffers
         $now = $now ? $now->setTimezone($zone) : new DateTimeImmutable('now', $zone);
         $today = $now->format('Y-m-d');
 
+        $websiteGeneralAllowed = $this->eligibleWebsiteGeneralIds();
+        $websiteConfigBlocked = $this->blockedWebsiteConfigIds();
+
         $companyRows = $this->rows('tenant_companies', ['id', 'subdomain'], ['name', 'is_active', 'logo_url']);
         $companies = [];
         $companyList = [];
         foreach ($companyRows as $c) {
+            $cid = (string)$c['id'];
             if (array_key_exists('is_active', $c) && !self::on($c['is_active'])) {
+                continue;
+            }
+            if ($websiteGeneralAllowed !== null && !isset($websiteGeneralAllowed[$cid])) {
+                continue;
+            }
+            if (isset($websiteConfigBlocked[$cid])) {
                 continue;
             }
             $subdomain = strtolower(trim((string)$c['subdomain']));
@@ -193,13 +336,14 @@ final class PublicSubdomainOffers
                 $companyName = ucfirst($subdomain);
             }
             $entry = [
-                'id' => (string)$c['id'],
+                'id' => $cid,
                 'name' => $companyName,
                 'subdomain' => $subdomain,
+                'origin' => "https://{$subdomain}.salesman.no",
                 'url' => "https://{$subdomain}.salesman.no/",
                 'logo_url' => self::safeImageUrl($c['logo_url'] ?? null),
             ];
-            $companies[(string)$c['id']] = $entry;
+            $companies[$cid] = $entry;
             $companyList[] = [
                 'name' => $entry['name'],
                 'subdomain' => $entry['subdomain'],
@@ -211,7 +355,7 @@ final class PublicSubdomainOffers
 
         // 1. Upcoming / ongoing events
         foreach ($this->rows('events_eventdata', ['company_id', 'share_code', 'title'], [
-            'description', 'start_date', 'start_time', 'end_date', 'venue_name', 'event_city',
+            'description', 'start_date', 'start_time', 'end_date', 'end_time', 'venue_name', 'event_city',
             'event_image_url', 'is_active', 'is_member_exclusive', 'deleted_at', 'created_at',
         ]) as $row) {
             $company = $companies[(string)$row['company_id']] ?? null;
@@ -219,17 +363,14 @@ final class PublicSubdomainOffers
             if (!$company || !$code || !self::isPublicRow($row)) {
                 continue;
             }
-            $startDate = is_string($row['start_date'] ?? null) ? substr(trim($row['start_date']), 0, 10) : '';
-            $endDate = is_string($row['end_date'] ?? null) && trim($row['end_date']) !== ''
-                ? substr(trim($row['end_date']), 0, 10)
-                : $startDate;
-            if ($endDate !== '' && $endDate < $today) {
+            if (self::eventHasEnded($row, $now, $zone)) {
                 continue;
             }
             $title = trim((string)($row['title'] ?? ''));
             if ($title === '') {
                 continue;
             }
+            $startDate = is_string($row['start_date'] ?? null) ? substr(trim($row['start_date']), 0, 10) : '';
             $metaParts = [];
             if ($formatted = self::formatDate($startDate)) {
                 $metaParts[] = $formatted;
@@ -251,7 +392,7 @@ final class PublicSubdomainOffers
                 'company_name' => $company['name'],
                 'subdomain' => $company['subdomain'],
                 'company_url' => $company['url'],
-                'url' => $company['url'] . $code . '?type=event',
+                'url' => $company['origin'] . self::buildPath('event', $title, $code),
                 '_sort_group' => 1,
                 '_sort_key' => $startDate !== '' ? $startDate : '9999-12-31',
             ];
@@ -276,8 +417,7 @@ final class PublicSubdomainOffers
                 continue;
             }
             $rawCat = trim((string)($row['category'] ?? ''));
-            $catKey = strtolower($rawCat);
-            $catLabel = self::RENTAL_CATEGORY_LABELS[$catKey] ?? $rawCat;
+            $catLabel = self::RENTAL_CATEGORY_LABELS[strtolower($rawCat)] ?? $rawCat;
             $offers[] = [
                 'type' => 'rental',
                 'type_label' => self::TYPE_LABELS['rental'],
@@ -288,7 +428,7 @@ final class PublicSubdomainOffers
                 'company_name' => $company['name'],
                 'subdomain' => $company['subdomain'],
                 'company_url' => $company['url'],
-                'url' => $company['url'] . $code . '?type=rental',
+                'url' => $company['origin'] . self::buildPath('rental', $title, $code),
                 '_sort_group' => 2,
                 '_sort_key' => strtolower($title),
             ];
@@ -320,7 +460,7 @@ final class PublicSubdomainOffers
                 'company_name' => $company['name'],
                 'subdomain' => $company['subdomain'],
                 'company_url' => $company['url'],
-                'url' => $company['url'] . $code . '?type=membership',
+                'url' => $company['origin'] . self::buildPath('membership', $title, $code),
                 '_sort_group' => 3,
                 '_sort_key' => strtolower($title),
             ];
@@ -353,14 +493,15 @@ final class PublicSubdomainOffers
                 'company_name' => $company['name'],
                 'subdomain' => $company['subdomain'],
                 'company_url' => $company['url'],
-                'url' => $company['url'] . $code . '?type=reservation',
+                'url' => $company['origin'] . self::buildPath('reservation', $title, $code),
                 '_sort_group' => 4,
                 '_sort_key' => strtolower($title),
             ];
         }
 
-        // 5. Public announcements with share_code
-        foreach ($this->rows('tenant_announcements', ['company_id', 'share_code', 'title'], [
+        // 5. Public announcements with share_code + product quota/expiry filter
+        $annProducts = $this->announcementProductsByAnnouncement();
+        foreach ($this->rows('tenant_announcements', ['id', 'company_id', 'share_code', 'title'], [
             'content', 'is_published', 'target_audience', 'publish_at', 'expire_at', 'image_url', 'deleted_at', 'created_at',
         ]) as $row) {
             $company = $companies[(string)$row['company_id']] ?? null;
@@ -372,6 +513,10 @@ final class PublicSubdomainOffers
                 continue;
             }
             if (!self::announcementWindowOpen($row, $now, $zone)) {
+                continue;
+            }
+            $prodKey = (string)$row['company_id'] . '|' . (string)$row['id'];
+            if (isset($annProducts[$prodKey]) && !self::hasActiveLinkedProduct($annProducts[$prodKey], $today)) {
                 continue;
             }
             $title = trim((string)($row['title'] ?? ''));
@@ -389,7 +534,7 @@ final class PublicSubdomainOffers
                 'company_name' => $company['name'],
                 'subdomain' => $company['subdomain'],
                 'company_url' => $company['url'],
-                'url' => $company['url'] . $code . '?type=announcement',
+                'url' => $company['origin'] . self::buildPath('announcement', $title, $code),
                 '_sort_group' => 5,
                 '_sort_key' => (string)($row['publish_at'] ?? $row['created_at'] ?? ''),
             ];
@@ -420,6 +565,23 @@ final class PublicSubdomainOffers
             'offers' => $cleanOffers,
             'companies' => $companyList,
         ];
+    }
+
+    private static function hasActiveLinkedProduct(array $products, string $today): bool
+    {
+        foreach ($products as $p) {
+            $expiry = is_string($p['expiry_date'] ?? null) ? substr(trim($p['expiry_date']), 0, 10) : '';
+            if ($expiry !== '' && $expiry < $today) {
+                continue;
+            }
+            $maxQty = $p['max_quantity'] ?? null;
+            $sold = (int)($p['amount_sold'] ?? 0);
+            if ($maxQty !== null && $maxQty !== '' && (int)$maxQty > 0 && $sold >= (int)$maxQty) {
+                continue;
+            }
+            return true;
+        }
+        return false;
     }
 
     private static function announcementWindowOpen(array $row, DateTimeImmutable $now, DateTimeZone $zone): bool

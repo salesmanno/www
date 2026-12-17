@@ -27,7 +27,7 @@ if ($html === false) {
 }
 
 $offers = [];
-$cacheFile = rtrim(sys_get_temp_dir(), '/\\') . '/salesman_public_offers_v1.json';
+$cacheFile = rtrim(sys_get_temp_dir(), '/\\') . '/salesman_public_offers_v2.json';
 if (is_file($cacheFile) && (time() - (int)@filemtime($cacheFile)) < 120) {
     $cached = json_decode((string)@file_get_contents($cacheFile), true);
     if (is_array($cached) && isset($cached['offers']) && is_array($cached['offers'])) {

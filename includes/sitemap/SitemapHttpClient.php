@@ -12,7 +12,11 @@ final class SitemapHttpClient
         if (!$parts || ($parts['scheme'] ?? '') !== 'https' || isset($parts['user']) || isset($parts['pass']) || isset($parts['port']) || isset($parts['fragment'])) return false;
         $host = $parts['host'] ?? '';
         if ($host !== 'salesman.no' && !preg_match('/^(?!www\.)[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.salesman\.no$/D', $host)) return false;
-        return preg_match('~^/(?:robots\.txt|[a-zA-Z0-9_-]{1,128})?$~D', $parts['path'] ?? '/') === 1
+        $path = $parts['path'] ?? '/';
+        if (!isset($parts['query']) && preg_match('~^/(?:events|membership|rental|reservations|news)/[a-zA-Z0-9-]{4,128}$~D', $path) === 1) {
+            return true;
+        }
+        return preg_match('~^/(?:robots\.txt|[a-zA-Z0-9_-]{1,128})?$~D', $path) === 1
             && (!isset($parts['query']) || preg_match('/^type=(event|membership|rental|reservation|announcement)$/D', $parts['query']) === 1);
     }
 

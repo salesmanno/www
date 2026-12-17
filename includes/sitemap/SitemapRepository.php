@@ -132,15 +132,16 @@ final class SitemapRepository
         }
 
         $sources = [
-            ['events_eventdata', 'event'],
-            ['membership_plans', 'membership'],
-            [isset($this->tables['rental_object']) ? 'rental_object' : 'rental_objects', 'rental'],
-            ['reservation_services', 'reservation'],
-            ['tenant_announcements', 'announcement'],
+            ['events_eventdata', 'event', ['title']],
+            ['membership_plans', 'membership', ['name']],
+            [isset($this->tables['rental_object']) ? 'rental_object' : 'rental_objects', 'rental', ['object_name', 'name', 'title']],
+            ['reservation_services', 'reservation', ['service_name', 'name', 'title']],
+            ['tenant_announcements', 'announcement', ['title']],
         ];
-        foreach ($sources as [$table, $type]) {
+        require_once dirname(__DIR__) . '/PublicSubdomainOffers.php';
+        foreach ($sources as [$table, $type, $titleColumns]) {
             $rows = $this->rows($table, ['company_id', 'share_code'],
-                array_merge($visibility, ['is_member_exclusive', 'target_audience', 'publish_at', 'expire_at']));
+                array_merge($visibility, $titleColumns, ['is_member_exclusive', 'target_audience', 'publish_at', 'expire_at']));
             $sourceCounts = ['read' => count($rows), 'excluded' => 0, 'candidates' => 0];
             foreach ($rows as $row) {
                 $company = $eligible[$row['company_id']] ?? null;
@@ -154,9 +155,23 @@ final class SitemapRepository
                     $sourceCounts['excluded']++;
                     continue;
                 }
+                $title = '';
+                foreach ($titleColumns as $tc) {
+                    if (isset($row[$tc]) && trim((string)$row[$tc]) !== '') {
+                        $title = trim((string)$row[$tc]);
+                        break;
+                    }
+                }
+                $lastmod = self::dates($row);
+                if (preg_match('/^[A-Za-z0-9]{4,12}$/D', $code) && $title !== '') {
+                    $urls[] = [
+                        'loc' => rtrim($company['base'], '/') . PublicSubdomainOffers::buildPath($type, $title, $code),
+                        'lastmod' => $lastmod,
+                    ];
+                }
                 $urls[] = [
                     'loc' => $company['base'] . $code . '?type=' . $type,
-                    'lastmod' => self::dates($row),
+                    'lastmod' => $lastmod,
                 ];
                 $sourceCounts['candidates']++;
             }
