@@ -387,6 +387,144 @@
             font-size: .91rem;
             line-height: 1.65;
         }
+        .offers-section { background: var(--white); border-bottom: 1px solid var(--line); }
+        .offers-filters {
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 28px;
+        }
+        .offer-filter-btn {
+            padding: 8px 15px;
+            border: 1px solid var(--line);
+            border-radius: 999px;
+            background: var(--paper);
+            color: var(--ink-soft);
+            font: inherit;
+            font-size: .84rem;
+            font-weight: 620;
+            cursor: pointer;
+            transition: background .16s ease, color .16s ease, border-color .16s ease;
+        }
+        .offer-filter-btn:hover { border-color: #b7c8f2; color: var(--blue-dark); }
+        .offer-filter-btn.is-active {
+            background: var(--ink);
+            border-color: var(--ink);
+            color: var(--white);
+        }
+        .offers-grid {
+            display: grid;
+            grid-template-columns: repeat(3, minmax(0, 1fr));
+            gap: 18px;
+        }
+        .offer-card {
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+            border: 1px solid var(--line);
+            border-radius: var(--radius);
+            background: var(--paper);
+            text-decoration: none;
+            color: inherit;
+            box-shadow: 0 7px 22px rgba(17, 38, 59, .035);
+            transition: transform .2s ease, box-shadow .2s ease, border-color .2s ease;
+        }
+        .offer-card:hover {
+            transform: translateY(-4px);
+            border-color: #b7c8f2;
+            box-shadow: 0 17px 35px rgba(17, 38, 59, .09);
+        }
+        .offer-media {
+            aspect-ratio: 16 / 9;
+            background: #e8eef3;
+            overflow: hidden;
+        }
+        .offer-media img {
+            display: block;
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        .offer-body {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 21px 22px 20px;
+            background: var(--white);
+        }
+        .offer-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            margin-bottom: 12px;
+        }
+        .offer-badge {
+            padding: 4px 10px;
+            border-radius: 99px;
+            font-size: .68rem;
+            font-weight: 740;
+            letter-spacing: .045em;
+            text-transform: uppercase;
+            color: var(--blue-dark);
+            background: #edf2ff;
+        }
+        .offer-badge-rental { color: #267354; background: #e8f5ef; }
+        .offer-badge-membership { color: #976019; background: #fff3d9; }
+        .offer-badge-reservation { color: #6d3f9c; background: #f2eafa; }
+        .offer-badge-announcement { color: var(--mint-ink); background: var(--mint); }
+        .offer-company {
+            color: var(--muted);
+            font-size: .78rem;
+            font-weight: 620;
+            text-align: right;
+        }
+        .offer-title {
+            margin: 0 0 8px;
+            font-size: 1.14rem;
+            line-height: 1.25;
+            letter-spacing: -.025em;
+            color: var(--ink);
+        }
+        .offer-meta {
+            margin: 0 0 8px;
+            color: var(--blue-dark);
+            font-size: .82rem;
+            font-weight: 620;
+        }
+        .offer-summary {
+            margin: 0 0 18px;
+            color: var(--ink-soft);
+            font-size: .88rem;
+            line-height: 1.58;
+            flex: 1;
+        }
+        .offer-foot {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 10px;
+            padding-top: 13px;
+            border-top: 1px solid var(--line);
+            margin-top: auto;
+        }
+        .offer-host {
+            color: var(--muted);
+            font-size: .76rem;
+        }
+        .offer-cta {
+            color: var(--blue);
+            font-size: .84rem;
+            font-weight: 680;
+        }
+        .offer-card:hover .offer-cta { color: var(--blue-dark); }
+        .offers-status {
+            text-align: center;
+            color: var(--muted);
+            font-size: .92rem;
+            margin: 0;
+        }
         .why-section { background: var(--paper); }
         .why-grid {
             display: grid;
@@ -554,6 +692,7 @@
 
         @media (max-width: 900px) {
             .hero-grid { grid-template-columns: minmax(0, 1fr) minmax(300px, .85fr); gap: 30px; }
+            .offers-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             .module-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
             .how-grid { grid-template-columns: 1fr 1.1fr; gap: 35px; }
         }
@@ -577,6 +716,8 @@
             .section { padding: 68px 0; }
             .section-heading { margin-bottom: 31px; text-align: left; }
             .section-heading .eyebrow { justify-content: flex-start; }
+            .offers-filters { justify-content: flex-start; }
+            .offers-grid { grid-template-columns: 1fr; gap: 14px; }
             .module-grid { grid-template-columns: 1fr; gap: 13px; }
             .module-card { min-height: 0; padding: 22px; }
             .module-description { margin-bottom: 20px; }
@@ -616,6 +757,7 @@
                 <img class="brand-logo" src="/attached_assets/salesman-logo-transparent.png" alt="Salesman.no">
             </a>
             <nav class="nav" aria-label="Hovedmeny">
+                <a href="#tilbud">Tilbud</a>
                 <a href="#moduler">Moduler</a>
                 <a href="#hvorfor-oss">Hvorfor velge oss</a>
                 <a href="#slik-fungerer-det">Slik fungerer det</a>
@@ -682,6 +824,19 @@
                 <span class="proof-item"><span class="proof-check" aria-hidden="true">✓</span> Bygg ut i eget tempo</span>
             </div>
         </div>
+
+        <section class="section offers-section" id="tilbud" aria-labelledby="tilbudOverskrift">
+            <div class="container">
+                <div class="section-heading">
+                    <p class="eyebrow">Aktuelle tilbud</p>
+                    <h2 id="tilbudOverskrift">Utforsk tilbud fra våre kunder.</h2>
+                    <p>Se aktive arrangementer, utleieobjekter, medlemskap, timebestillinger og nyheter på tvers av subdomenene — trykk på et tilbud for direkte videresending.</p>
+                </div>
+                <div id="publicOffersFilters" class="offers-filters" role="group" aria-label="Filtrer tilbud etter type" hidden></div>
+                <p id="publicOffersStatus" class="offers-status">Laster aktuelle tilbud…</p>
+                <div id="publicOffersGrid" class="offers-grid"></div>
+            </div>
+        </section>
 
         <section class="section" id="moduler">
             <div class="container">
@@ -860,6 +1015,7 @@
             </div>
         </div>
     </footer>
+    <script src="/public/offers-showcase.js?v=1" defer></script>
     <script src="/saas_portal/assets/contact-form.js" defer></script>
 </body>
 </html>
